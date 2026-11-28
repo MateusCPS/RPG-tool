@@ -1,4 +1,5 @@
 using TMPro;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Events;
 using UnityEditor.SceneManagement;
@@ -522,6 +523,97 @@ public static class UIStyleTool
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: barra de combate montada.");
+    }
+
+     [MenuItem("Tools/Mesa Virtual/Montar janelas ajustáveis")]
+    static void SetupWindows()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        Canvas canvas = canvasObject != null ? canvasObject.GetComponent<Canvas>() : null;
+        if (canvas == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas não encontrado.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar janelas ajustáveis");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        var windows = new List<PanelWindow>();
+        AddWindow(root, canvas, "TokenInfoPanel", "token-info", true, windows);
+        AddWindow(root, canvas, "TableSettingsPanel", "table-settings", true, windows);
+        AddWindow(root, canvas, "MusicWindow", "music", true, windows);
+        AddWindow(root, canvas, "PlayersList", "players", true, windows);
+        AddWindow(root, canvas, "CombatBar", "combat", false, windows);
+
+        RectTransform toolbar = FindOrCreateToolbar(root);
+        Transform resetButton = CreateButton(toolbar, "ResetWindowsButton", "Restaurar janelas");
+        var reset = resetButton.GetComponent<PanelLayoutReset>();
+        if (reset == null) reset = Undo.AddComponent<PanelLayoutReset>(resetButton.gameObject);
+
+        var serializedReset = new SerializedObject(reset);
+        SerializedProperty list = serializedReset.FindProperty("windows");
+        list.arraySize = windows.Count;
+        for (int i = 0; i < windows.Count; i++)
+            list.GetArrayElementAtIndex(i).objectReferenceValue = windows[i];
+        serializedReset.ApplyModifiedProperties();
+        WireClick(resetButton, new UnityAction(reset.ResetAll));
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log($"UIStyleTool: {windows.Count} janelas ajustáveis montadas.");
+    }
+
+    static void AddWindow(Transform root, Canvas canvas, string name, string key, bool resizable, List<PanelWindow> windows)
+    {
+        Transform target = Find(root, name);
+        if (target == null)
+        {
+            Warn(name);
+            return;
+        }
+
+        var window = target.GetComponent<PanelWindow>();
+        if (window == null) window = Undo.AddComponent<PanelWindow>(target.gameObject);
+        var drag = target.GetComponent<PanelDragHandle>();
+        if (drag == null) drag = Undo.AddComponent<PanelDragHandle>(target.gameObject);
+
+        SetReference(window, "canvas", canvas);
+        SetReference(drag, "window", window);
+        var serializedWindow = new SerializedObject(window);
+        serializedWindow.FindProperty("layoutKey").stringValue = key;
+        serializedWindow.ApplyModifiedProperties();
+
+        var background = target.GetComponent<Image>();
+        if (background != null)
+        {
+            Undo.RecordObject(background, "Fundo arrastável");
+            background.raycastTarget = true;
+        }
+
+        if (resizable)
+        {
+            RectTransform handle = FindOrCreateChild(target, "ResizeHandle", typeof(Image), typeof(LayoutElement), typeof(PanelResizeHandle));
+            Undo.RecordObject(handle, "Puxador");
+            handle.anchorMin = handle.anchorMax = handle.pivot = new Vector2(1f, 0f);
+            handle.anchoredPosition = Vector2.zero;
+            handle.sizeDelta = new Vector2(24f, 24f);
+            handle.localScale = Vector3.one;
+            handle.SetAsLastSibling();
+
+            var element = handle.GetComponent<LayoutElement>();
+            Undo.RecordObject(element, "Puxador fora do layout");
+            element.ignoreLayout = true;
+
+            var handleImage = handle.GetComponent<Image>();
+            Undo.RecordObject(handleImage, "Cor do puxador");
+            handleImage.color = new Color32(255, 255, 255, 45);
+
+            SetReference(handle.GetComponent<PanelResizeHandle>(), "window", window);
+        }
+
+        windows.Add(window);
     }
 
     [MenuItem("Tools/Mesa Virtual/Montar painel de música")]
