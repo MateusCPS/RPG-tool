@@ -6,6 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using NUnit.Framework.Interfaces;
 
 public static class UIStyleTool
 {
@@ -23,6 +24,11 @@ public static class UIStyleTool
     static readonly Color PlaceholderColor = new Color32(140, 140, 150, 255);
     static readonly Color BackdropColor = new Color32(0, 0, 0, 150);
     static readonly Color WindowColor = new Color32(30, 30, 36, 245);
+    const string RoundedSpritePath = "Assets/__Project/Art/UI/RoundedRect.png";
+    const int RoundedSize = 64;
+    const int RoundedRadius = 16;
+    const float PanelRadius = 14f;
+    const float ControlRadius = 8f;
 
     [MenuItem("Tools/Mesa Virtual/Aplicar estilo da interface")]
     static void Apply()
@@ -80,10 +86,100 @@ public static class UIStyleTool
         else Warn("TokenInfoPanel");
 
         ApplyCreatePanel(root);
+        RoundCorners(root);
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: estilo aplicado. Ctrl+Z desfaz tudo de uma vez.");
+    }
+
+    [MenuItem("Tools/Mesa Virtual/Aplicar cantos arredondados")]
+    static void ApplyRoundedCorners()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        if (canvasObject == null)
+        {
+            Debug.LogError("UIStyleTool: object 'Canvas' não encontrou na cena.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Aplicar cantos arredondados");
+        int group = Undo.GetCurrentGroup();
+        int count = RoundCorners(canvasObject.transform);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log($"UIStyleTool: {count} imagens com cantos arredondados.");
+    }
+
+    static int RoundCorners(Transform root)
+    {
+        Sprite rounded = RoundedSprite();
+        Sprite background = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+        Sprite uiSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+        Sprite inputSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd");
+        
+        int count = 0;
+        foreach(Image image in root.GetComponentsInChildren<Image>(true))
+        {
+            bool isHandle = image.GetComponent<PanelResizeHandle>() != null;
+            bool knowSprite = image.sprite == background || image.sprite == uiSprite || image.sprite == inputSprite || image.sprite == rounded;
+            if (!knowSprite && !isHandle) continue;
+            if (image.GetComponentInParent<Slider>(true) != null) continue;
+
+            bool control = isHandle || image.GetComponent<Selectable>() != null;
+            Undo.RecordObject(image, "Cantos arredondados");
+            image.sprite = rounded;
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = RoundedRadius / (control ? ControlRadius : PanelRadius);
+            count++;
+        }
+        return count;
+    }
+
+    static Sprite RoundedSprite()
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+        if (existing != null) return existing;
+
+        if (!AssetDatabase.IsValidFolder("Assets/__Project/Art/UI"))
+            AssetDatabase.CreateFolder("Assets/__Project/Art", "UI");
+        
+        var texture = new Texture2D(RoundedSize, RoundedSize, TextureFormat.RGBA32, false);
+        var pixels = new Color32[RoundedSize * RoundedSize];
+        for (int y = 0; y < RoundedSize; y++)
+            for (int x = 0; x < RoundedSize; x++)
+            {
+                byte alpha = (byte)Mathf.RoundToInt(CornerAlpha(x, y) * 255f);
+                pixels[y * RoundedSize + x] = new Color32(255, 255, 255, alpha);
+            }
+        texture.SetPixels32(pixels);
+        texture.Apply();
+        System.IO.File.WriteAllBytes(RoundedSpritePath, texture.EncodeToPNG());
+        Object.DestroyImmediate(texture);
+        AssetDatabase.ImportAsset(RoundedSpritePath);
+
+        var importer = (TextureImporter)AssetImporter.GetAtPath(RoundedSpritePath);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.spriteBorder = new Vector4(RoundedRadius, RoundedRadius, RoundedRadius, RoundedRadius);
+        importer.spritePixelsPerUnit = 100f;
+        importer.mipmapEnabled = false;
+        importer.alphaIsTransparency = true;
+        importer.filterMode = FilterMode.Bilinear;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.SaveAndReimport();
+
+        return AssetDatabase.LoadAssetAtPath<Sprite>(RoundedSpritePath);
+    }
+
+    static float CornerAlpha(int x, int y)
+    {
+        var pixel = new Vector2(x + 0.5f, y + 0.5f);
+        var nearest = new Vector2(
+            Mathf.Clamp(pixel.x, RoundedRadius, RoundedSize - RoundedRadius),
+            Mathf.Clamp(pixel.y, RoundedRadius, RoundedSize - RoundedRadius));
+        float distance = Vector2.Distance(pixel, nearest);
+        return Mathf.Clamp01(RoundedRadius - distance + 0.5f);
     }
 
     static void ApplyCreatePanel(Transform root)
