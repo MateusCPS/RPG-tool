@@ -18,6 +18,8 @@ public class CombatBar : MonoBehaviour
 
     void OnDisable() => tokens.CombatChanged -= Refresh;
 
+    void Start() => gameObject.SetActive(false);
+
     public void ToggleCombat() => tokens.SetCombat(!tokens.CombatActive);
 
     public void NewRound() => tokens.NewRound();
