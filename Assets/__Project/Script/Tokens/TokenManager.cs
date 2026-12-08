@@ -77,6 +77,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         network.OnServerStarted += OnServerStarted;
         network.OnClientStarted += OnClientStarted;
         network.OnClientStopped += OnClientStopped;
+        roster.OwnerReturned += OnOwnerReturned;
     }
 
     void OnDisable()
@@ -85,7 +86,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         network.OnServerStarted -= OnServerStarted;
         network.OnClientStarted -= OnClientStarted;
         network.OnClientStopped -= OnClientStopped;
-
+        roster.OwnerReturned -= OnOwnerReturned;
     }
 
     // Com um mapa novo, reaplica a regra para encaixar e prender os tokens na grade nova.
@@ -254,6 +255,23 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         token.Data.ownerId = ownerId ?? "";
         if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
         TokenChanged?.Invoke(token);
+    }
+
+    void OnOwnerReturned(string previousId, string newId)
+    {
+        foreach (TokenView token in tokens)
+            if (token.Data.ownerId == previousId)
+                SetOwner(token, newId);
+        
+        for (int i = 0; i < moveHistory.Count; i++)
+        {
+            MoveRecord record = moveHistory[i];
+            if (record.MoverId == previousId)
+            {
+                record.MoverId = newId;
+                moveHistory[i] = record;
+            }
+        }
     }
 
     public void SetHidden(TokenView token, bool hidden)

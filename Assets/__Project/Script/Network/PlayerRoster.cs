@@ -12,11 +12,14 @@ public class PlayerRoster : NetworkBehaviour
     
     NetworkList<PlayerEntry> players;
     readonly Dictionary<ulong, string> playerIds = new Dictionary<ulong, string>();
+    readonly Dictionary<ulong, string> nameKeys = new Dictionary<ulong, string>();
+    readonly Dictionary<string, string> departed = new Dictionary<string, string>();
 
     public event Action Changed;
     public event Action<string> PlayerJoined;
     public event Action<string> PlayerLeft;
     public event Action<string> PlayerReturned;
+    public event Action<string, string> OwnerReturned;
 
     public int Count => players.Count;
     public PlayerEntry this[int index] => players[index];
@@ -42,6 +45,8 @@ public class PlayerRoster : NetworkBehaviour
         players.OnListChanged -= OnListChanged;
         if (IsServer) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         playerIds.Clear();
+        nameKeys.Clear();
+        departed.Clear();
         Changed?.Invoke();
     }
 
@@ -53,10 +58,15 @@ public class PlayerRoster : NetworkBehaviour
         if (ReplacePrevious(clientId, playerId)) return;
 
         playerIds[clientId] = playerId;
+        string cleanName = CleanName(playerName);
+        string key = PlayerNameRules.Key(cleanName);
+        nameKeys[clientId] = key;
+
         var entry = new PlayerEntry { ClientId = clientId };
-        entry.Name.CopyFromTruncated(UniqueName(CleanName(playerName)));
+        entry.Name.CopyFromTruncated(UniqueName(cleanName));
         entry.PlayerId.CopyFromTruncated(playerId);
         players.Add(entry);
+        Reclaim(key, playerId);
     }
 
     bool ReplacePrevious(ulong clientId, string playerId)
@@ -79,6 +89,8 @@ public class PlayerRoster : NetworkBehaviour
 
         playerIds.Remove(previousClient);
         playerIds[clientId] = playerId;
+
+        if (nameKeys.Remove(previousClient, out string previousKey)) nameKeys[clientId] = previousKey;
 
         PlayerEntry entry = players[index];
         entry.ClientId = clientId;
@@ -110,6 +122,7 @@ public class PlayerRoster : NetworkBehaviour
         if (playerIds.TryGetValue(clientId, out string playerId))
         {
             playerIds.Remove(clientId);
+            if (nameKeys.Remove(clientId, out string key)) departed[key] = playerId;   // NOVO
             session.RemovePlayer(playerId);
         }
     }
@@ -124,6 +137,14 @@ public class PlayerRoster : NetworkBehaviour
             PlayerReturned?.Invoke(change.Value.Name.ToString());
 
         Changed?.Invoke();
+    }
+
+    void Reclaim(string key, string playerId)
+    {
+        if (!departed.TryGetValue(key, out string previousId)) return;
+        departed.Remove(key);
+        if (!string.IsNullOrEmpty(previousId) && previousId != playerId)
+            OwnerReturned?.Invoke(previousId, playerId);
     }
     int IndexOf(ulong clientId)
     {
