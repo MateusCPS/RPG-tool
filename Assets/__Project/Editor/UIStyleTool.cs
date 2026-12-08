@@ -720,26 +720,41 @@ public static class UIStyleTool
         Transform root = canvasObject.transform;
 
         RectTransform toolbar = FindOrCreateToolbar(root);
+        RectTransform items = ToolbarItems(toolbar);
         ToolbarTooltip tooltip = CreateToolbarTooltip(root);
 
-        Transform spacer = toolbar.Find("Spacer");
+        Transform spacer = items.Find("Spacer");
         if (spacer != null) Undo.DestroyObjectImmediate(spacer.gameObject);
         MoveDeleteToTokenInfo(root);
 
         int index = 0;
-        IconButton(toolbar, "LoadMap", "map", "Carregar mapa", null, tooltip, index++);
-        IconButton(toolbar, "NewToken", "user-plus", "Novo token", null, tooltip, index++);
-        IconButton(toolbar, "SettingsButton", "settings", "Configurações da mesa", Window(root, "TableSettingsPanel"), tooltip, index++);
-        Divider(toolbar, "Divider1", index++);
-        ToolbarButton combat = IconButton(toolbar, "CombatToggle", "swords", "Combate", Window(root, "CombatBar"), tooltip, index++);
+        IconButton(items, "LoadMap", "map", "Carregar mapa", null, tooltip, index++);
+        IconButton(items, "NewToken", "user-plus", "Novo token", null, tooltip, index++);
+        IconButton(items, "SettingsButton", "settings", "Configurações da mesa", Window(root, "TableSettingsPanel"), tooltip, index++);
+        Divider(items, "Divider1", index++);
+        ToolbarButton combat = IconButton(items, "CombatToggle", "swords", "Combate", Window(root, "CombatBar"), tooltip, index++);
         WireClick(combat.transform, new UnityAction(combat.TogglePanel));
-        ToolbarButton playersButton = IconButton(toolbar, "PlayersButton", "users", "Jogadores", Window(root, "PlayersList"), tooltip, index++);
+        ToolbarButton playersButton = IconButton(items, "PlayersButton", "users", "Jogadores", Window(root, "PlayersList"), tooltip, index++);
         WireClick(playersButton.transform, new UnityAction(players.TogglePanel));
-        IconButton(toolbar, "MusicButton", "music", "Música", Window(root, "MusicWindow"), tooltip, index++);
-        Divider(toolbar, "Divider2", index++);
-        IconButton(toolbar, "RelatorioMesa", "file-text", "Copiar relatório", null, tooltip, index++);
-        IconButton(toolbar, "ResetWindowsButton", "rotate-ccw", "Restaurar janelas", null, tooltip, index++);
-        IconButton(toolbar, "LeaveRoom", "log-out", "Sair da sala", null, tooltip, index++);
+        IconButton(items, "MusicButton", "music", "Música", Window(root, "MusicWindow"), tooltip, index++);
+        Divider(items, "Divider2", index++);
+        IconButton(items, "RelatorioMesa", "file-text", "Copiar relatório", null, tooltip, index++);
+        IconButton(items, "ResetWindowsButton", "rotate-ccw", "Restaurar janelas", null, tooltip, index++);
+        IconButton(items, "LeaveRoom", "log-out", "Sair da sala", null, tooltip, index++);
+        Divider(items, "Divider3", index++);
+
+        ToolbarButton toggle = IconButton(toolbar, "ToolbarToggle", "chevron-up", "Esconder ou mostrar a barra (H)", null, tooltip, 1);
+        var toggleElement = toggle.GetComponent<LayoutElement>();
+        Undo.RecordObject(toggleElement, "Largura da setinha");
+        toggleElement.preferredWidth = 28f;
+
+        var collapse = toolbar.GetComponent<ToolbarCollapse>();
+        if (collapse == null) collapse = Undo.AddComponent<ToolbarCollapse>(toolbar.gameObject);
+        SetReference(collapse, "items", items.gameObject);
+        SetReference(collapse, "arrow", toggle.transform.Find("Icon").GetComponent<Image>());
+        SetReference(collapse, "hideIcon", IconSprite("chevron-up"));
+        SetReference(collapse, "showIcon", IconSprite("chevron-down"));
+        WireClick(toggle.transform, new UnityAction(collapse.Toggle));
 
         PlaceTop(Find(root, "CombatBar"), BelowToolbar);
         PlaceTop(Find(root, "MoveNotice"), BelowToolbar - 52f);
@@ -752,6 +767,29 @@ public static class UIStyleTool
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: barra do topo montada.");
+    }
+
+    static RectTransform ToolbarItems(RectTransform toolbar)
+    {
+        RectTransform items = FindOrCreateChild(toolbar, "Items", typeof(HorizontalLayoutGroup));
+        for (int i = toolbar.childCount - 1; i >= 0; i--)
+        {
+            Transform child = toolbar.GetChild(i);
+            if (child == items || child.name == "ToolbarToggle") continue;
+            MoveTo(child, items, 0);
+        }
+        MoveTo(items, toolbar, 0);
+
+        var layout = items.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(layout, "Itens da barra");
+        layout.padding = new RectOffset(0, 0, 0, 0);
+        layout.spacing = 6f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        return items;
     }
 
     static ToolbarButton IconButton(Transform toolbar, string name, string icon, string label,
