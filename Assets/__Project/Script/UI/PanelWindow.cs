@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,6 +14,7 @@ public class PanelWindow : MonoBehaviour
     Vector2 defaultPosition;
     Vector2 defaultSize;
     bool initialized;
+    public event Action<bool> VisibilityChanged;
 
     void Awake()
     {
@@ -22,6 +24,10 @@ public class PanelWindow : MonoBehaviour
         defaultSize = panel.sizeDelta;
         initialized = true;
     }
+
+    void OnEnable() => VisibilityChanged?.Invoke(true);
+
+    void OnDisable() => VisibilityChanged?.Invoke(false);
 
     void Start() => Load();
 

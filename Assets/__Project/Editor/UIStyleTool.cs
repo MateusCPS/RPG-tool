@@ -44,24 +44,12 @@ public static class UIStyleTool
         int group = Undo.GetCurrentGroup();
         Transform root = canvasObject.transform;
 
-        RectTransform toolbar = FindOrCreateToolbar(root);
-        string[] buttons = { "NewToken", "DeleteToken", "LoadMap", "SettingsButton" };
-        string[] labels = { "Novo token", "Apagar token", "Carregar mapa", "Configurações" };
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            Transform button = Find(root, buttons[i]);
-            if (button == null) { Warn(buttons[i]); continue; }
-            Undo.SetTransformParent(button, toolbar, "Mover botão para a barra");
-            button.SetSiblingIndex(i);
-            StyleButton(button, ButtonNormal, ButtonHighlighted, 52, 22, labels[i]);
-        }
-
         StretchToCanvas(Find(root, "TableSettings"));
         Transform settings = Find(root, "TableSettingsPanel");
         if (settings != null)
         {
             StylePanel(settings);
-            PlaceInCorner(settings as RectTransform, new Vector2(0f, 1f), new Vector2(236f, -16f), 280f);
+            PlaceInCorner(settings as RectTransform, new Vector2(0f, 1f), new Vector2(16f, BelowToolbar), 280f);
             StyleButton(Find(settings, "ModeButton"), ButtonNormal, ButtonHighlighted, 48, 20, null);
             StyleButton(Find(settings, "GridButton"), ButtonNormal, ButtonHighlighted, 48, 20, null);
             StyleText(Find(settings, "PixelsLabel"), 18, false);
@@ -567,7 +555,7 @@ public static class UIStyleTool
         RectTransform bar = FindOrCreateChild(root, "CombatBar", typeof(HorizontalLayoutGroup), typeof(CombatBar));
         Undo.RecordObject(bar, "Barra de combate");
         bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 1f);
-        bar.anchoredPosition = new Vector2(0f, -12f);
+        bar.anchoredPosition = new Vector2(0f, BelowToolbar);
         bar.sizeDelta = new Vector2(780f, 44f);
         bar.localScale = Vector3.one;
 
@@ -710,6 +698,198 @@ public static class UIStyleTool
         }
 
         windows.Add(window);
+    }
+
+    const string IconFolder = "Assets/__Project/Art/Icons";
+    const float ToolbarButtonSize = 44f;
+    const float BelowToolbar = -72f;
+
+    [MenuItem("Tools/Mesa Virtual/Montar barra do topo")]
+    static void SetupTopToolbar()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        var players = Object.FindAnyObjectByType<PlayersPanel>(FindObjectsInactive.Include);
+        if (canvasObject == null || players == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas ou PlayersPanel não encontrados.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar barra do topo");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        RectTransform toolbar = FindOrCreateToolbar(root);
+        ToolbarTooltip tooltip = CreateToolbarTooltip(root);
+
+        Transform spacer = toolbar.Find("Spacer");
+        if (spacer != null) Undo.DestroyObjectImmediate(spacer.gameObject);
+        MoveDeleteToTokenInfo(root);
+
+        int index = 0;
+        IconButton(toolbar, "LoadMap", "map", "Carregar mapa", null, tooltip, index++);
+        IconButton(toolbar, "NewToken", "user-plus", "Novo token", null, tooltip, index++);
+        IconButton(toolbar, "SettingsButton", "settings", "Configurações da mesa", Window(root, "TableSettingsPanel"), tooltip, index++);
+        Divider(toolbar, "Divider1", index++);
+        ToolbarButton combat = IconButton(toolbar, "CombatToggle", "swords", "Combate", Window(root, "CombatBar"), tooltip, index++);
+        WireClick(combat.transform, new UnityAction(combat.TogglePanel));
+        ToolbarButton playersButton = IconButton(toolbar, "PlayersButton", "users", "Jogadores", Window(root, "PlayersList"), tooltip, index++);
+        WireClick(playersButton.transform, new UnityAction(players.TogglePanel));
+        IconButton(toolbar, "MusicButton", "music", "Música", Window(root, "MusicWindow"), tooltip, index++);
+        Divider(toolbar, "Divider2", index++);
+        IconButton(toolbar, "RelatorioMesa", "file-text", "Copiar relatório", null, tooltip, index++);
+        IconButton(toolbar, "ResetWindowsButton", "rotate-ccw", "Restaurar janelas", null, tooltip, index++);
+        IconButton(toolbar, "LeaveRoom", "log-out", "Sair da sala", null, tooltip, index++);
+
+        PlaceTop(Find(root, "CombatBar"), BelowToolbar);
+        PlaceTop(Find(root, "MoveNotice"), BelowToolbar - 52f);
+        PlaceTop(Find(root, "ReportFeedback"), BelowToolbar - 96f);
+        PlaceInCorner(Find(root, "TableSettingsPanel") as RectTransform, new Vector2(0f, 1f), new Vector2(16f, BelowToolbar), 280f);
+
+        RoundCorners(toolbar);
+        RoundCorners(tooltip.transform);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log("UIStyleTool: barra do topo montada.");
+    }
+
+    static ToolbarButton IconButton(Transform toolbar, string name, string icon, string label,
+        PanelWindow panel, ToolbarTooltip tooltip, int index)
+    {
+        RectTransform rect = FindOrCreateChild(toolbar, name, typeof(Image), typeof(Button), typeof(LayoutElement), typeof(ToolbarButton));
+        MoveTo(rect, toolbar, index);
+
+        foreach (TMP_Text text in rect.GetComponentsInChildren<TMP_Text>(true))
+            Undo.DestroyObjectImmediate(text.gameObject);
+
+        var button = rect.GetComponent<Button>();
+        Undo.RecordObject(button, "Botão da barra");
+        button.targetGraphic = rect.GetComponent<Image>();
+        StyleButton(rect, ButtonNormal, ButtonHighlighted, ToolbarButtonSize, 18, null);
+
+        var element = rect.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Tamanho do botão");
+        element.preferredWidth = ToolbarButtonSize;
+        element.flexibleWidth = 0f;
+
+        RectTransform iconRect = FindOrCreateChild(rect, "Icon", typeof(Image));
+        Undo.RecordObject(iconRect, "Ícone");
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
+        iconRect.anchoredPosition = Vector2.zero;
+        iconRect.sizeDelta = new Vector2(24f, 24f);
+        iconRect.localScale = Vector3.one;
+
+        var iconImage = iconRect.GetComponent<Image>();
+        Undo.RecordObject(iconImage, "Ícone");
+        iconImage.sprite = IconSprite(icon);
+        iconImage.color = TextColor;
+        iconImage.raycastTarget = false;
+        iconImage.preserveAspect = true;
+
+        var toolbarButton = rect.GetComponent<ToolbarButton>();
+        var serialized = new SerializedObject(toolbarButton);
+        serialized.FindProperty("label").stringValue = label;
+        serialized.FindProperty("panel").objectReferenceValue = panel;
+        serialized.FindProperty("tooltip").objectReferenceValue = tooltip;
+        serialized.ApplyModifiedProperties();
+        return toolbarButton;
+    }
+
+    static Sprite IconSprite(string icon)
+    {
+        string path = $"{IconFolder}/{icon}.png";
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer == null) { Warn(path); return null; }
+
+        if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
+        {
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    static void Divider(Transform toolbar, string name, int index)
+    {
+        RectTransform rect = FindOrCreateChild(toolbar, name, typeof(Image), typeof(LayoutElement));
+        MoveTo(rect, toolbar, index);
+
+        var image = rect.GetComponent<Image>();
+        Undo.RecordObject(image, "Divisória");
+        image.color = new Color32(255, 255, 255, 40);
+        image.raycastTarget = false;
+
+        var element = rect.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Divisória");
+        element.preferredWidth = 2f;
+        element.preferredHeight = 28f;
+    }
+
+    static ToolbarTooltip CreateToolbarTooltip(Transform root)
+    {
+        RectTransform rect = FindOrCreateChild(root, "ToolbarTooltip",
+            typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter), typeof(ToolbarTooltip));
+        Activate(rect);
+        Undo.RecordObject(rect, "Dica da barra");
+        rect.SetAsLastSibling();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+        rect.localScale = Vector3.one;
+
+        var image = rect.GetComponent<Image>();
+        Undo.RecordObject(image, "Dica da barra");
+        if (image.sprite == null) image.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+        image.type = Image.Type.Sliced;
+        image.color = WindowColor;
+        image.raycastTarget = false;
+
+        var layout = rect.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(layout, "Dica da barra");
+        layout.padding = new RectOffset(10, 10, 6, 6);
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        var fitter = rect.GetComponent<ContentSizeFitter>();
+        Undo.RecordObject(fitter, "Dica da barra");
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        Transform label = CreateText(rect, "Label", "Dica", 16, false);
+        var tooltip = rect.GetComponent<ToolbarTooltip>();
+        SetReference(tooltip, "label", label.GetComponent<TMP_Text>());
+        return tooltip;
+    }
+
+    static void MoveDeleteToTokenInfo(Transform root)
+    {
+        Transform delete = Find(root, "DeleteToken");
+        Transform info = Find(root, "TokenInfoPanel");
+        if (delete == null || info == null) { Warn("DeleteToken / TokenInfoPanel"); return; }
+
+        Transform hide = info.Find("HideButton");
+        int index = hide != null ? hide.GetSiblingIndex() + 1 : info.childCount - 1;
+        MoveTo(delete, info, index);
+        StyleButton(delete, DamageNormal, DamageHighlighted, 44, 18, "Apagar token");
+    }
+
+    static PanelWindow Window(Transform root, string name)
+    {
+        Transform target = Find(root, name);
+        PanelWindow window = target != null ? target.GetComponent<PanelWindow>() : null;
+        if (window == null) Warn(name + " (PanelWindow)");
+        return window;
+    }
+
+    static void PlaceTop(Transform target, float y)
+    {
+        var rect = target as RectTransform;
+        if (rect == null) return;
+        Undo.RecordObject(rect, "Posição abaixo da barra");
+        rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
     }
 
     [MenuItem("Tools/Mesa Virtual/Montar painel de música")]
@@ -1163,36 +1343,46 @@ public static class UIStyleTool
         }
         else
         {
-            var go = new GameObject("Toolbar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(VerticalLayoutGroup));
+            var go = new GameObject("Toolbar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             Undo.RegisterCreatedObjectUndo(go, "Criar barra de ferramentas");
             go.layer = root.gameObject.layer;
             toolbar = go.GetComponent<RectTransform>();
             toolbar.SetParent(root, false);
         }
 
+        var vertical = toolbar.GetComponent<VerticalLayoutGroup>();
+        if (vertical != null) Undo.DestroyObjectImmediate(vertical);
+        var layout = toolbar.GetComponent<HorizontalLayoutGroup>();
+        if (layout == null) layout = Undo.AddComponent<HorizontalLayoutGroup>(toolbar.gameObject);
+        var fitter = toolbar.GetComponent<ContentSizeFitter>();
+        if (fitter == null) fitter = Undo.AddComponent<ContentSizeFitter>(toolbar.gameObject);
+
         Undo.RecordObject(toolbar, "Barra de ferramentas");
         toolbar.SetSiblingIndex(0);
-        toolbar.anchorMin = new Vector2(0f, 0f);
-        toolbar.anchorMax = new Vector2(0f, 1f);
-        toolbar.pivot = new Vector2(0f, 0.5f);
-        toolbar.anchoredPosition = Vector2.zero;
-        toolbar.sizeDelta = new Vector2(220f, 0f);
+        toolbar.anchorMin = new Vector2(0.5f, 1f);
+        toolbar.anchorMax = new Vector2(0.5f, 1f);
+        toolbar.pivot = new Vector2(0.5f, 1f);
+        toolbar.anchoredPosition = new Vector2(0f, -8f);
+        toolbar.localScale = Vector3.one;
 
         var image = toolbar.GetComponent<Image>();
         Undo.RecordObject(image, "Barra de ferramentas");
-        image.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+        if (image.sprite == null) image.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
         image.type = Image.Type.Sliced;
         image.color = PanelColor;
 
-        var layout = toolbar.GetComponent<VerticalLayoutGroup>();
         Undo.RecordObject(layout, "Barra de ferramentas");
-        layout.padding = new RectOffset(16, 16, 16, 16);
-        layout.spacing = 10f;
-        layout.childAlignment = TextAnchor.UpperCenter;
+        layout.padding = new RectOffset(6, 6, 6, 6);
+        layout.spacing = 6f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
         layout.childControlWidth = true;
         layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
+        layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = false;
+
+        Undo.RecordObject(fitter, "Barra de ferramentas");
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         return toolbar;
     }

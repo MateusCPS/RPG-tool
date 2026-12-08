@@ -13,6 +13,7 @@ public class PlayersPanel : MonoBehaviour
 
     readonly StringBuilder builder = new StringBuilder();
     float noticeHideTime;
+    bool open;
 
     void OnEnable()
     {
@@ -44,9 +45,15 @@ public class PlayersPanel : MonoBehaviour
             noticeText.gameObject.SetActive(false);
     }
 
+    public void TogglePanel()
+    {
+        open = !open;
+        Refresh();
+    }
+
     void Refresh()
     {
-        bool visible = session.State == SessionService.SessionState.InSession && roster.IsSpawned;
+        bool visible = open && session.State == SessionService.SessionState.InSession && roster.IsSpawned;
         listPanel.SetActive(visible);
         if (!visible) return;
 
