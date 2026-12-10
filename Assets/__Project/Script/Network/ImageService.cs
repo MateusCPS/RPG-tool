@@ -40,6 +40,8 @@ public class ImageService : NetworkBehaviour
         return hash;
     }
 
+    public bool TryGetBytes(string hash, out byte[] bytes) => served.TryGetValue(hash, out bytes);
+
     public void Get(string hash, Action<Texture2D> onReady)
     {
         if (recieved.TryGetValue(hash, out Texture2D cached))

@@ -14,6 +14,7 @@ public class PlayerRoster : NetworkBehaviour
     readonly Dictionary<ulong, string> playerIds = new Dictionary<ulong, string>();
     readonly Dictionary<ulong, string> nameKeys = new Dictionary<ulong, string>();
     readonly Dictionary<string, string> departed = new Dictionary<string, string>();
+    readonly Dictionary<string, string> knownNames = new Dictionary<string, string>();
 
     public event Action Changed;
     public event Action<string> PlayerJoined;
@@ -44,9 +45,12 @@ public class PlayerRoster : NetworkBehaviour
     {
         players.OnListChanged -= OnListChanged;
         if (IsServer) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+
+        foreach (KeyValuePair<ulong, string> pair in nameKeys)
+            if(playerIds.TryGetValue(pair.Key, out string playerId)) departed[pair.Value] = playerId;
+            
         playerIds.Clear();
         nameKeys.Clear();
-        departed.Clear();
         Changed?.Invoke();
     }
 
@@ -61,6 +65,7 @@ public class PlayerRoster : NetworkBehaviour
         string cleanName = CleanName(playerName);
         string key = PlayerNameRules.Key(cleanName);
         nameKeys[clientId] = key;
+        knownNames[playerId] = cleanName;
 
         var entry = new PlayerEntry { ClientId = clientId };
         entry.Name.CopyFromTruncated(UniqueName(cleanName));
@@ -107,6 +112,28 @@ public class PlayerRoster : NetworkBehaviour
         for (int i = 0; i < players.Count; i++)
             if(players[i].PlayerId.ToString() == playerId) return players[i].Name.ToString();
         return "";
+    }
+
+    public string OwnerNameOf(string playerId)
+    {
+        if (string.IsNullOrEmpty(playerId)) return "";
+        return knownNames.TryGetValue(playerId, out string name) ? name : "";
+    }
+
+    public string OwnerIdForName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "";
+        string key = PlayerNameRules.Key(name);
+
+        foreach (KeyValuePair<ulong, string> pair in nameKeys)
+            if(pair.Value == key && playerIds.TryGetValue(pair.Key, out string present)) return present;
+        
+        if (departed.TryGetValue(key, out string previous)) return previous;
+
+        string reserved = "saved:" + key;
+        departed[key] = reserved;
+        knownNames[reserved] = name.Trim();
+        return reserved;
     }
 
     public bool TryGetPlayerId(ulong clientId, out string playerId) => 
