@@ -10055,8 +10055,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ImageService
   ShowTopMostFoldoutHeaderGroup: 1
   chunkSize: 8192
-  bytesPerSecond: 262144
-  maxBurstChunks: 4
+  retrySeconds: 3
 --- !u!114 &840124538
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18454,7 +18453,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.Transports.UTP.UnityTransport
   m_ProtocolType: 0
-  m_UseWebSockets: 1
+  m_UseWebSockets: 0
   m_UseEncryption: 0
   m_MaxPacketQueueSize: 512
   m_MaxPayloadSize: 6144
