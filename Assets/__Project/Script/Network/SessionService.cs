@@ -1,5 +1,6 @@
 using System;
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.Multiplayer;
@@ -21,6 +22,8 @@ public class SessionService : MonoBehaviour
     string joinedCode;
     int reconnectRun;
 
+    static RelayProtocol Protocol => RelayProtocol.Default;
+
     public SessionState State { get; private set; } = SessionState.Starting;
     public string Code => session?.Code;
     public bool IsHost => session != null && session.IsHost;
@@ -38,6 +41,8 @@ public class SessionService : MonoBehaviour
         network.NetworkConfig.ConnectionApproval = true;
         network.NetworkConfig.ConnectionData = AppVersion.Payload();
         network.ConnectionApprovalCallback = ApproveConnection;
+        if (network.NetworkConfig.NetworkTransport is UnityTransport transport)
+            transport.UseWebSockets = Protocol == RelayProtocol.WSS;
     }
 
     void OnDisable()
@@ -98,7 +103,7 @@ public class SessionService : MonoBehaviour
         {
             var options = new SessionOptions { MaxPlayers = maxPlayers}
                 .WithRelayNetwork()
-                .WithNetworkOptions(new NetworkOptions{ RelayProtocol = RelayProtocol.WSS });
+                .WithNetworkOptions(new NetworkOptions{ RelayProtocol = Protocol });
             session = await MultiplayerService.Instance.CreateSessionAsync(options);
             joinedCode = null;
             SetState(SessionState.InSession);
@@ -301,7 +306,7 @@ public class SessionService : MonoBehaviour
     }
 
     static JoinSessionOptions JoinOptions() =>
-        new JoinSessionOptions().WithNetworkOptions(new NetworkOptions { RelayProtocol = RelayProtocol.WSS });
+        new JoinSessionOptions().WithNetworkOptions(new NetworkOptions { RelayProtocol = Protocol });
 
     void SetState(SessionState newState)
     {

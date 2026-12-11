@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
@@ -7,31 +6,36 @@ using UnityEngine;
 public class ImageService : NetworkBehaviour
 {
     [SerializeField] int chunkSize = 4 * 1024;
-    [SerializeField] int bytesPerSecond = 256 * 1024;
-    [SerializeField] int maxBurstChunks = 4;
-
+    [SerializeField] float retrySeconds = 3f;
 
     class Download
     {
         public byte[] Buffer;
         public int Recieved;
+        public float LastActivity;
         public readonly List<Action<Texture2D>> Callbacks = new List<Action<Texture2D>>();
     }
 
-    readonly Dictionary<string, byte[]> served = new Dictionary<string, byte[]>(); 
+    readonly Dictionary<string, byte[]> served = new Dictionary<string, byte[]>();
     readonly Dictionary<string, Texture2D> recieved = new Dictionary<string, Texture2D>();
     readonly Dictionary<string, Download> downloads = new Dictionary<string, Download>();
 
-    float sendBudget;
+    public event Action<float> DownloadProgress;
 
     void Update()
     {
-        if (!IsServer) return;
-        sendBudget = Mathf.Min(sendBudget + bytesPerSecond * Time.unscaledDeltaTime, chunkSize * maxBurstChunks);
-    }
+        if (IsServer || !IsSpawned || downloads.Count == 0) return;
 
-    bool CanSendTo(ulong clientId) => IsServer && NetworkManager.ConnectedClients.ContainsKey(clientId);
-    public event Action<float> DownloadProgress;
+        float now = Time.unscaledTime;
+        foreach (KeyValuePair<string, Download> pair in downloads)
+        {
+            Download download = pair.Value;
+            if (now - download.LastActivity < retrySeconds) continue;
+
+            download.LastActivity = now;
+            RequestChunkRpc(pair.Key, download.Recieved);
+        }
+    }
 
     public string Register(byte[] bytes)
     {
@@ -39,6 +43,8 @@ public class ImageService : NetworkBehaviour
         served[hash] = bytes;
         return hash;
     }
+
+    public bool TryGetBytes(string hash, out byte[] bytes) => served.TryGetValue(hash, out bytes);
 
     public void Get(string hash, Action<Texture2D> onReady)
     {
@@ -54,37 +60,23 @@ public class ImageService : NetworkBehaviour
             return;
         }
 
-        var download = new Download();
+        var download = new Download { LastActivity = Time.unscaledTime };
         download.Callbacks.Add(onReady);
         downloads[hash] = download;
-        RequestImageRpc(hash);
+        RequestChunkRpc(hash, 0);
     }
 
     [Rpc(SendTo.Server)]
-    void RequestImageRpc(string hash, RpcParams rpcParams = default)
+    void RequestChunkRpc(string hash, int offset, RpcParams rpcParams = default)
     {
         if (!served.TryGetValue(hash, out byte[] bytes)) return;
-        StartCoroutine(SendChunks(hash, bytes, rpcParams.Receive.SenderClientId));
-    }
+        if (offset < 0 || offset >= bytes.Length) return;
 
-    IEnumerator SendChunks(string hash, byte[] bytes, ulong clientId)
-    {
-        for(int offset = 0; offset < bytes.Length; offset += chunkSize)
-        {
-            int lenght = Mathf.Min(chunkSize, bytes.Length - offset);
-
-            while (sendBudget < lenght)
-            {
-                yield return null;
-                if (!CanSendTo(clientId)) yield break;
-            }       
-            if(!CanSendTo(clientId)) yield break;
-
-            sendBudget -= lenght;
-            byte[] chunk = new byte[lenght];
-            Buffer.BlockCopy(bytes, offset, chunk, 0, lenght);
-            RecieveChunkRpc(hash, offset, bytes.Length, chunk, RpcTarget.Single(clientId, RpcTargetUse.Temp));
-        }
+        int length = Mathf.Min(chunkSize, bytes.Length - offset);
+        byte[] chunk = new byte[length];
+        Buffer.BlockCopy(bytes, offset, chunk, 0, length);
+        RecieveChunkRpc(hash, offset, bytes.Length, chunk,
+            RpcTarget.Single(rpcParams.Receive.SenderClientId, RpcTargetUse.Temp));
     }
 
     [Rpc(SendTo.SpecifiedInParams)]
@@ -92,17 +84,33 @@ public class ImageService : NetworkBehaviour
     {
         if (!downloads.TryGetValue(hash, out Download download)) return;
 
+        if (offset != download.Recieved) return;
         if (download.Buffer == null) download.Buffer = new byte[totalLength];
+        if (download.Buffer.Length != totalLength || offset + chunk.Length > totalLength) return;
+
         Buffer.BlockCopy(chunk, 0, download.Buffer, offset, chunk.Length);
         download.Recieved += chunk.Length;
+        download.LastActivity = Time.unscaledTime;
         DownloadProgress?.Invoke((float)download.Recieved / totalLength);
 
-        if (download.Recieved < totalLength) return;
+        if (download.Recieved < totalLength)
+        {
+            RequestChunkRpc(hash, download.Recieved);
+            return;
+        }
 
         downloads.Remove(hash);
         Texture2D texture = Decode(hash, download.Buffer);
         if (texture != null) recieved[hash] = texture;
         foreach (Action<Texture2D> callback in download.Callbacks) callback(texture);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        bool hadPending = downloads.Count > 0;
+        downloads.Clear();
+        if (hadPending) DownloadProgress?.Invoke(1f);
+        base.OnNetworkDespawn();
     }
 
     static Texture2D Decode(string hash, byte[] bytes)
@@ -119,14 +127,14 @@ public class ImageService : NetworkBehaviour
             Destroy(texture);
             return null;
         }
-        
+
         texture.anisoLevel = 4;
         return texture;
     }
 
     public override void OnDestroy()
     {
-        foreach(Texture2D texture in recieved.Values) Destroy(texture);
+        foreach (Texture2D texture in recieved.Values) Destroy(texture);
         base.OnDestroy();
     }
 }

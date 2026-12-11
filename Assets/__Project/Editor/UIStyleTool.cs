@@ -730,6 +730,15 @@ public static class UIStyleTool
         int index = 0;
         IconButton(items, "LoadMap", "map", "Carregar mapa", null, tooltip, index++);
         IconButton(items, "NewToken", "user-plus", "Novo token", null, tooltip, index++);
+        var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
+        if (saves != null)
+        {
+            ToolbarButton saveButton = IconButton(items, "SaveButton", "save", "Salvar mesa", null, tooltip, index++);
+            WireClick(saveButton.transform, new UnityAction(saves.SaveNow));
+            ToolbarButton loadButton = IconButton(items, "LoadButton", "folder-open", "Abrir última mesa salva", null, tooltip, index++);
+            WireClick(loadButton.transform, new UnityAction(saves.LoadLast));
+            AddMasterOnly(toolbar, saveButton.gameObject, loadButton.gameObject);
+        }
         IconButton(items, "SettingsButton", "settings", "Configurações da mesa", Window(root, "TableSettingsPanel"), tooltip, index++);
         Divider(items, "Divider1", index++);
         ToolbarButton combat = IconButton(items, "CombatToggle", "swords", "Combate", Window(root, "CombatBar"), tooltip, index++);
@@ -767,6 +776,82 @@ public static class UIStyleTool
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: barra do topo montada.");
+    }
+
+    [MenuItem("Tools/Mesa Virtual/Montar save da mesa")]
+    static void SetupTableSave()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
+        var map = Object.FindAnyObjectByType<MapBoard>(FindObjectsInactive.Include);
+        var grid = Object.FindAnyObjectByType<TableGrid>(FindObjectsInactive.Include);
+        var images = Object.FindAnyObjectByType<ImageService>(FindObjectsInactive.Include);
+        var roster = Object.FindAnyObjectByType<PlayerRoster>(FindObjectsInactive.Include);
+        if (canvasObject == null || tokens == null || map == null || grid == null || images == null || roster == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas, TokenManager, MapBoard, TableGrid, ImageService ou PlayerRoster não encontrados.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar save da mesa");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
+        if (saves == null)
+        {
+            var saveObject = new GameObject("TableSave");
+            Undo.RegisterCreatedObjectUndo(saveObject, "Criar TableSave");
+            saves = Undo.AddComponent<TableSaveService>(saveObject);
+        }
+        SetReference(saves, "tokens", tokens);
+        SetReference(saves, "map", map);
+        SetReference(saves, "grid", grid);
+        SetReference(saves, "images", images);
+        SetReference(saves, "roster", roster);
+
+        Transform noticeText = CreateText(root, "SaveNoticeText", "Mesa salva.", 18, false);
+        var noticeRect = (RectTransform)noticeText;
+        Undo.RecordObject(noticeRect, "Aviso do save");
+        noticeRect.anchorMin = noticeRect.anchorMax = noticeRect.pivot = new Vector2(0.5f, 1f);
+        noticeRect.sizeDelta = new Vector2(600f, 40f);
+        noticeRect.anchoredPosition = new Vector2(0f, BelowToolbar - 140f);
+        noticeRect.localScale = Vector3.one;
+        var noticeLabel = noticeText.GetComponent<TextMeshProUGUI>();
+        Undo.RecordObject(noticeLabel, "Aviso do save");
+        noticeLabel.alignment = TextAlignmentOptions.Center;
+        Activate(noticeText);
+
+        var notice = saves.GetComponent<SaveNotice>();
+        if (notice == null) notice = Undo.AddComponent<SaveNotice>(saves.gameObject);
+        SetReference(notice, "saves", saves);
+        SetReference(notice, "label", noticeLabel);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log("UIStyleTool: save da mesa montado.");
+
+        SetupTopToolbar();
+    }
+
+    static void AddMasterOnly(Transform toolbar, params GameObject[] objects)
+    {
+        var masterOnly = toolbar.GetComponent<MasterOnlyGroup>();
+        if (masterOnly == null) { Warn("MasterOnlyGroup"); return; }
+
+        var serialized = new SerializedObject(masterOnly);
+        SerializedProperty targets = serialized.FindProperty("targets");
+        foreach (GameObject target in objects)
+        {
+            bool present = false;
+            for (int i = 0; i < targets.arraySize; i++)
+                if (targets.GetArrayElementAtIndex(i).objectReferenceValue == target) present = true;
+            if (present) continue;
+
+            targets.arraySize++;
+            targets.GetArrayElementAtIndex(targets.arraySize - 1).objectReferenceValue = target;
+        }
+        serialized.ApplyModifiedProperties();
     }
 
     static RectTransform ToolbarItems(RectTransform toolbar)

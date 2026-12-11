@@ -51,6 +51,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     public TokenView Selected => selected;
     public Vector3 DragStart => dragStart;
     public IMovementRule Rule => rule;
+    public IReadOnlyList<TokenView> Tokens => tokens;
 
     bool IsClientOnly => network.IsListening && !network.IsServer;
 
@@ -170,6 +171,14 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
         Forget(token);
         Destroy(token.gameObject);
+    }
+
+    public void ClearAll()
+    {
+        if (IsClientOnly) return;
+        dragged = null;
+        for (int i = tokens.Count - 1; i >= 0; i--) Delete(tokens[i]);
+        moveHistory.Clear();
     }
 
     public void SetMode(MovementMode newMode)
