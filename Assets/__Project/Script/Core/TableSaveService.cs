@@ -13,11 +13,26 @@ public class TableSaveService : MonoBehaviour
     [SerializeField] PlayerRoster roster;
     [SerializeField] float autosaveSeconds = 120f;
     [SerializeField] int tokenImageMaxSize = 512;
+    [SerializeField] int thumbnailMaxSize = 256;
 
     TableDocument current;
+    TableLibrary library;
 
     public event Action<string> Notice;
-    string SavePath => Path.Combine(Application.persistentDataPath, "autosave.mesa");
+    public event Action CurrentChanged;
+
+    public TableLibrary Library => library;
+    public bool HasCurrent => current != null;
+    public string CurrentId => current?.Id;
+    public string CurrentName => current?.Name ?? "";
+
+    string LegacyPath => Path.Combine(Application.persistentDataPath, "autosave.mesa");
+
+    void Awake()
+    {
+        library = new TableLibrary(Path.Combine(Application.persistentDataPath, "Mesas"));
+        MigrateLegacy();    
+    }
 
     IEnumerator Start()
     {
@@ -29,55 +44,179 @@ public class TableSaveService : MonoBehaviour
         }
     }
 
-    public void SaveNow() => Save(true);
+    public void SaveNow()
+    {
+        if (!tokens.CanManageTokens) return;
+        if (current == null) SetCurrent(new TableDocument { Name = TableLibrary.CleanName(null) });
+        Save(true);
+    }
 
     public void LoadLast()
     {
         if (!tokens.CanManageTokens) return;
 
+        foreach (TableEntry entry in library.List())
+        {
+            if (!entry.CanOpen) continue;
+            Open(entry.Id);
+            return;
+        }
+        Notice?.Invoke("Nenhuma mesa salva encontrada.");
+    }
+    
+    public void Open(string id)
+    {
+        if (!tokens.CanManageTokens) return;
+        SaveBeforeSwitching();
+
         try
         {
-            MesaContents contents = MesaFile.Load(SavePath);
+            MesaContents contents = library.Load(id);
             Apply(contents);
+            SetCurrent(contents.Table);
             Notice?.Invoke(contents.FromBackup
-                ? "A mesa salva estava danificada; abrimos a cópia anterior.":
-                "Mesa aberta.");
+                ? "A mesa estava danificada; abrimos a cópia anterior."
+                : $"Mesa \"{current.Name}\" aberta.");
         }
         catch (FileNotFoundException)
         {
-            Notice?.Invoke("Nenhuma mesa salva encontrada.");
+            Notice?.Invoke("A mesa não foi encontrada.");
         }
-                catch (SaveTooNewException e)
+        catch (SaveTooNewException e)
         {
             Notice?.Invoke(e.Message);
         }
         catch (Exception e) when (e is SaveCorruptException || e is IOException)
         {
             Debug.LogException(e);
-            Notice?.Invoke("A mesa salva está danificada e não há cópia anterior.");
+            Notice?.Invoke("A mesa está danificada e não há cópia anterior.");
+        }
+    }
+
+    public void NewTable(string name)
+    {
+        if (!tokens.CanManageTokens) return;
+        SaveBeforeSwitching();
+
+        try
+        {
+            TableDocument table = library.Create(name);
+            Apply(new MesaContents { Table = table });
+            SetCurrent(table);
+            Notice?.Invoke($"Mesa \"{table.Name}\" criada.");
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível criar a mesa.");
+        }
+    }
+
+    public void RenameTable(string id, string name)
+    {
+        try
+        {
+            if (current != null && current.Id == id)
+            {
+                current.Name = TableLibrary.CleanName(name);
+                Save(false);
+                CurrentChanged?.Invoke();
+            }
+            else library.Rename(id, name);
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível renomear a mesa.");
+        }
+    }
+
+    public void DeleteTable(string id)
+    {
+        try
+        {
+            library.Delete(id);
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível apagar a mesa.");
+            return;
+        }
+
+        if (current != null && current.Id == id) SetCurrent(null);
+    }
+
+
+    public void DuplicateTable(string id, string name)
+    {
+        try
+        {
+            if (current != null && current.Id == id) Save(false);
+            library.Duplicate(id, name);
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível duplicar a mesa.");
         }
     }
 
     void Save(bool manual)
     {
-        if (!tokens.CanManageTokens) return;
+        if (current == null || !tokens.CanManageTokens) return;
 
         var assets = new Dictionary<string, byte[]>();
         try
         {
-            MesaFile.Save(SavePath, Capture(assets), assets);
-            if (manual) Notice?.Invoke("Mesa salva.");
+            library.Save(Capture(assets), assets, MakeThumbnail());
+            if (manual) Notice?.Invoke($"Mesa \"{current.Name}\" salva.");
         }
-        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is SaveCorruptException)
+        catch (Exception e) when (IsFileProblem(e))
         {
             Debug.LogException(e);
             Notice?.Invoke("Não foi possível salvar a mesa.");
         }
     }
 
+    void SaveBeforeSwitching()
+    {
+        if (current != null) Save(false);
+    }
+
+    byte[] MakeThumbnail() =>
+        map.Image != null ? ImageLoader.EncodeThumbnail(map.Image, thumbnailMaxSize) : null;
+
+    void SetCurrent(TableDocument table)
+    {
+        current = table;
+        CurrentChanged?.Invoke();
+    }
+
+    void MigrateLegacy()
+    {
+        if (!File.Exists(LegacyPath)) return;
+
+        try
+        {
+            MesaContents legacy = MesaFile.Load(LegacyPath);
+            library.Import(MesaArchive.Write(legacy.Table, legacy.Assets));
+
+            string migrated = LegacyPath + ".migrado";
+            if (File.Exists(migrated)) File.Delete(migrated);
+            File.Move(LegacyPath, migrated);
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogWarning($"Não foi possível trazer o autosave.mesa antigo para a biblioteca: {e.Message}");
+        }
+    }
+
+    static bool IsFileProblem(Exception e) =>
+        e is IOException || e is UnauthorizedAccessException || e is SaveCorruptException || e is SaveTooNewException;
+
     TableDocument Capture(Dictionary<string, byte[]> assets)
     {
-        current ??= new TableDocument();
         MapRecord mapRecord = current.Maps.Count > 0 ? current.Maps[0] : new MapRecord();
 
         current.MovementMode = (int)tokens.Mode;
@@ -118,7 +257,7 @@ public class TableSaveService : MonoBehaviour
 
             if (data.imageHash.Length > 0 && images.TryGetBytes(data.imageHash, out byte[] bytes))
                 assets[data.imageHash] = bytes;
-        }  
+        }
 
         current.Maps.Clear();
         current.Maps.Add(mapRecord);
@@ -128,20 +267,24 @@ public class TableSaveService : MonoBehaviour
 
     void Apply(MesaContents contents)
     {
-        current = contents.Table;
+        TableDocument table = contents.Table;
         tokens.ClearAll();
 
-        MapRecord mapRecord = ActiveMap(current);
-        if (mapRecord != null)
+        MapRecord mapRecord = ActiveMap(table);
+        if (mapRecord == null)
+        {
+            map.ResetToDefault();
+        }
+        else
         {
             if (TryAsset(contents, mapRecord.ImageHash, out byte[] mapBytes)) map.LoadFromBytes(mapBytes, mapRecord.Name);
             else map.ResetToDefault();
             map.SetCalibration(mapRecord.PixelsPerCell, new Vector2(mapRecord.OffsetX, mapRecord.OffsetY));
         }
 
-        grid.SetVisible(current.GridVisible);
-        tokens.SetMode((TokenManager.MovementMode)current.MovementMode);
-        tokens.ApplyCombat(current.CombatActive, current.Round);
+        grid.SetVisible(table.GridVisible);
+        tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
+        tokens.ApplyCombat(table.CombatActive, table.Round);
 
         if (mapRecord == null) return;
         foreach (TokenRecord record in mapRecord.Tokens) SpawnSaved(record, contents);
@@ -171,7 +314,7 @@ public class TableSaveService : MonoBehaviour
         tokens.Spawn(data, texture, texture != null, imageBytes);
     }
 
-        static MapRecord ActiveMap(TableDocument table)
+    static MapRecord ActiveMap(TableDocument table)
     {
         foreach (MapRecord map in table.Maps)
             if (map.Id == table.ActiveMapId) return map;

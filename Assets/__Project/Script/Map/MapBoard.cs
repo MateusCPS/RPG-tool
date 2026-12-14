@@ -2,9 +2,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
-// O mapa da mesa: mostra a imagem no chão, no tamanho certo em metros,
-// e ajusta a grade para bater com os quadrados desenhados na imagem.
-// Cadeia: imagem → MapBoard → TableGrid → câmera (que lê os limites da grade).
+
 [RequireComponent(typeof(MeshRenderer))]
 public class MapBoard : MonoBehaviour
 {
@@ -12,12 +10,12 @@ public class MapBoard : MonoBehaviour
 
     [Header("Imagem de teste (enquanto não há janela de abrir arquivo)")]
     [SerializeField] Texture2D testImage;
-    [SerializeField] bool guessOnStart = true; // tenta adivinhar os pixels por quadrado
+    [SerializeField] bool guessOnStart = true;
 
     [Header("Calibração da grade")]
-    [SerializeField] float pixelsPerCell = 70f;            // quantos pixels da imagem formam um quadrado
-    [SerializeField] Vector2 offsetPixels = Vector2.zero;  // desloca a grade para alinhar com o desenho
-    [SerializeField] float cellSize = 1.5f;                // metros por quadrado (regra da mesa)
+    [SerializeField] float pixelsPerCell = 70f;           
+    [SerializeField] Vector2 offsetPixels = Vector2.zero;  
+    [SerializeField] float cellSize = 1.5f;               
     [SerializeField] int maxImageSize = 2048;
 
     MeshRenderer meshRenderer;
@@ -28,6 +26,7 @@ public class MapBoard : MonoBehaviour
 
     public Vector2 SizeInMeters { get; private set; }
     public byte[] ImageBytes { get; private set; }
+    public Texture Image => image;
     public event System.Action MapChanged; 
     public event System.Action CalibrationChanged; 
 
@@ -46,20 +45,16 @@ public class MapBoard : MonoBehaviour
         Destroy(material);
     }
 
-    // Start roda depois de todos os Awake: a grade já está pronta para receber Configure().
     void Start()
     {
         started = true;
         if (testImage != null) SetImage(testImage, testImage.name, guessOnStart);
     }
 
-    // Mexer na calibração no Inspector, durante o Play, atualiza na hora.
     void OnValidate()
     {
         if (started && image != null) Apply();
     }
-
-    // ---------- Entrada da imagem ----------
 
     public void SetImage(Texture2D texture, string fileName, bool guess = true)
     {
@@ -94,7 +89,6 @@ public class MapBoard : MonoBehaviour
         MapChanged?.Invoke();
     }
 
-    // Carrega uma imagem do disco (PNG ou JPG). Será usada pela janela de abrir arquivo.
     public bool LoadFromFile(string path)
     {
         if (!File.Exists(path)) return false;
@@ -111,7 +105,6 @@ public class MapBoard : MonoBehaviour
         return true;
     }
 
-    // Usado pela tela de calibração do mestre, no futuro.
     public void SetCalibration(float newPixelsPerCell, Vector2 newOffsetPixels)
     {
         pixelsPerCell = newPixelsPerCell;
@@ -120,7 +113,6 @@ public class MapBoard : MonoBehaviour
         CalibrationChanged?.Invoke();
     }
 
-    // ---------- Cálculo ----------
 
     void Apply()
     {
