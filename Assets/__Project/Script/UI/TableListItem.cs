@@ -1,0 +1,65 @@
+using System;
+using System.Globalization;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class TableListItem : MonoBehaviour
+{
+    [SerializeField] Button button;
+    [SerializeField] Image background;
+    [SerializeField] RawImage thumbnail;
+    [SerializeField] AspectRatioFitter thumbnailFitter;
+    [SerializeField] TMP_Text nameText;
+    [SerializeField] TMP_Text infoText;
+    [SerializeField] Color normalColor = new Color32(46, 46, 54, 255);
+    [SerializeField] Color selectedColor = new Color32(52, 104, 190, 255);
+
+    Texture2D thumbnailTexture;
+    Action<TableListItem> clicked;
+
+    public TableEntry Entry { get; private set; }
+
+    void Awake() => button.onClick.AddListener(OnClick);
+
+    void OnDestroy()
+    {
+        button.onClick.RemoveListener(OnClick);
+        ReleaseThumbnail();
+    }
+
+    public void Show(TableEntry entry, bool isCurrent, Action<TableListItem> onClick)
+    {
+        Entry = entry;
+        clicked = onClick;
+
+        nameText.SetText(isCurrent ? entry.Name + " (aberta)" : entry.Name);
+        infoText.SetText(entry.CanOpen
+            ? "Salva em " + entry.UpdatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+            : entry.Problem);
+        
+        ReleaseThumbnail();
+        if (entry.Thumbnail != null)
+        {
+            thumbnailTexture = new Texture2D(2, 2);
+            if(thumbnailTexture.LoadImage(entry.Thumbnail))
+                thumbnailFitter.aspectRatio = (float)thumbnailTexture.width / thumbnailTexture.height;
+            else
+                ReleaseThumbnail();
+        }
+        thumbnail.texture = thumbnailTexture;
+        thumbnail.enabled = thumbnailTexture != null;
+        SetSelected(false);
+    }
+
+    public void SetSelected(bool selected) => background.color = selected ? selectedColor : normalColor;
+
+    void OnClick() => clicked?.Invoke(this);
+
+    void ReleaseThumbnail()
+    {
+        if (thumbnailTexture == null) return;
+        Destroy(thumbnailTexture);
+        thumbnailTexture = null;
+    }
+}

@@ -735,8 +735,9 @@ public static class UIStyleTool
         {
             ToolbarButton saveButton = IconButton(items, "SaveButton", "save", "Salvar mesa", null, tooltip, index++);
             WireClick(saveButton.transform, new UnityAction(saves.SaveNow));
-            ToolbarButton loadButton = IconButton(items, "LoadButton", "folder-open", "Abrir última mesa salva", null, tooltip, index++);
-            WireClick(loadButton.transform, new UnityAction(saves.LoadLast));
+            ToolbarButton loadButton = IconButton(items, "LoadButton", "folder-open", "Mesas", null, tooltip, index++);
+            var tables = Object.FindAnyObjectByType<TablesPanel>(FindObjectsInactive.Include);
+            WireClick(loadButton.transform, tables != null ? new UnityAction(tables.Toggle) : new UnityAction(saves.LoadLast));
             AddMasterOnly(toolbar, saveButton.gameObject, loadButton.gameObject);
         }
         IconButton(items, "SettingsButton", "settings", "Configurações da mesa", Window(root, "TableSettingsPanel"), tooltip, index++);
@@ -832,6 +833,370 @@ public static class UIStyleTool
         Debug.Log("UIStyleTool: save da mesa montado.");
 
         SetupTopToolbar();
+    }
+
+    [MenuItem("Tools/Mesa Virtual/Montar janela de mesas")]
+    static void SetupTablesWindow()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
+        if (canvasObject == null || saves == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas ou TableSaveService não encontrados (rode antes \"Montar save da mesa\").");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar janela de mesas");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        RectTransform panel = FindOrCreateChild(root, "TablesPanel", typeof(Image), typeof(TablesPanel));
+        StretchToCanvas(panel);
+        var backdrop = panel.GetComponent<Image>();
+        Undo.RecordObject(backdrop, "Fundo das mesas");
+        backdrop.sprite = null;
+        backdrop.color = BackdropColor;
+        backdrop.raycastTarget = true;
+
+        RectTransform window = FindOrCreateChild(panel, "Window", typeof(Image), typeof(VerticalLayoutGroup));
+        Undo.RecordObject(window, "Janela de mesas");
+        window.anchorMin = window.anchorMax = window.pivot = new Vector2(0.5f, 0.5f);
+        window.anchoredPosition = Vector2.zero;
+        window.sizeDelta = new Vector2(620f, 660f);
+        window.localScale = Vector3.one;
+
+        var windowImage = window.GetComponent<Image>();
+        Undo.RecordObject(windowImage, "Janela de mesas");
+        windowImage.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+        windowImage.type = Image.Type.Sliced;
+        windowImage.color = WindowColor;
+
+        var windowLayout = window.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(windowLayout, "Janela de mesas");
+        windowLayout.padding = new RectOffset(24, 24, 20, 24);
+        windowLayout.spacing = 10f;
+        windowLayout.childAlignment = TextAnchor.UpperLeft;
+        windowLayout.childControlWidth = true;
+        windowLayout.childControlHeight = true;
+        windowLayout.childForceExpandWidth = true;
+        windowLayout.childForceExpandHeight = false;
+
+        Transform title = CreateText(window, "Title", "Mesas", 28, true);
+        SetPreferredHeight(title, 40);
+        Transform current = CreateText(window, "CurrentLabel", "Mesa atual", 16, false);
+        SetPreferredHeight(current, 24);
+        SecondaryText(current, false);
+
+        RectTransform list = TableList(window, out RectTransform content);
+        TableListItem template = TableItemTemplate(content);
+
+        Transform empty = CreateText(window, "EmptyLabel", "Nenhuma mesa salva ainda. Salve a mesa atual ou crie uma nova.", 16, false);
+        SetPreferredHeight(empty, 24);
+        SecondaryText(empty, true);
+
+        Transform nameField = TableNameField(window);
+
+        RectTransform actions = ButtonRow(window, "ActionsRow");
+        Transform create = CreateButton(actions, "NewTableButton", "Nova mesa");
+        Transform rename = CreateButton(actions, "RenameButton", "Renomear");
+        Transform duplicate = CreateButton(actions, "DuplicateButton", "Duplicar");
+
+        RectTransform confirm = FindOrCreateChild(window, "ConfirmRow", typeof(Image), typeof(VerticalLayoutGroup));
+        var confirmImage = confirm.GetComponent<Image>();
+        Undo.RecordObject(confirmImage, "Confirmação");
+        confirmImage.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+        confirmImage.type = Image.Type.Sliced;
+        confirmImage.color = InputColor;
+        var confirmLayout = confirm.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(confirmLayout, "Confirmação");
+        confirmLayout.padding = new RectOffset(12, 12, 10, 12);
+        confirmLayout.spacing = 8f;
+        confirmLayout.childControlWidth = true;
+        confirmLayout.childControlHeight = true;
+        confirmLayout.childForceExpandWidth = true;
+        confirmLayout.childForceExpandHeight = false;
+        Transform confirmText = CreateText(confirm, "ConfirmText", "Tem certeza?", 18, false);
+        SetPreferredHeight(confirmText, 48);
+        var confirmLabel = confirmText.GetComponent<TMP_Text>();
+        Undo.RecordObject(confirmLabel, "Confirmação");
+        confirmLabel.textWrappingMode = TextWrappingModes.Normal;
+        RectTransform confirmButtons = ButtonRow(confirm, "ConfirmButtons");
+        Transform no = CreateButton(confirmButtons, "ConfirmNo", "Cancelar");
+        Transform yes = CreateButton(confirmButtons, "ConfirmYes", "Confirmar");
+
+        RectTransform main = ButtonRow(window, "MainRow");
+        Transform delete = CreateButton(main, "DeleteButton", "Apagar");
+        Transform close = CreateButton(main, "CloseButton", "Fechar");
+        Transform open = CreateButton(main, "OpenButton", "Abrir");
+
+        foreach (Transform button in new[] { rename, duplicate, no, close })
+            StyleButton(button, ButtonNormal, ButtonHighlighted, 44, 18, null);
+        StyleButton(create, AccentNormal, AccentHighlighted, 44, 18, null);
+        StyleButton(open, AccentNormal, AccentHighlighted, 44, 18, null);
+        StyleButton(yes, DamageNormal, DamageHighlighted, 44, 18, null);
+        StyleButton(delete, DamageNormal, DamageHighlighted, 44, 18, null);
+
+        Transform[] order = { title, current, list, empty, nameField, actions, confirm, main };
+        for (int i = 0; i < order.Length; i++) MoveTo(order[i], window, i);
+
+        var tables = panel.GetComponent<TablesPanel>();
+        SetReference(tables, "saves", saves);
+        SetReference(tables, "listContent", content);
+        SetReference(tables, "itemTemplate", template);
+        SetReference(tables, "currentLabel", current.GetComponent<TMP_Text>());
+        SetReference(tables, "emptyLabel", empty.GetComponent<TMP_Text>());
+        SetReference(tables, "nameField", nameField.GetComponent<TMP_InputField>());
+        SetReference(tables, "openButton", open.GetComponent<Button>());
+        SetReference(tables, "openLabel", open.GetComponentInChildren<TMP_Text>(true));
+        SetReference(tables, "renameButton", rename.GetComponent<Button>());
+        SetReference(tables, "duplicateButton", duplicate.GetComponent<Button>());
+        SetReference(tables, "deleteButton", delete.GetComponent<Button>());
+        SetReference(tables, "confirmRow", confirm.gameObject);
+        SetReference(tables, "confirmText", confirmLabel);
+
+        WireClick(create, new UnityAction(tables.CreateTable));
+        WireClick(rename, new UnityAction(tables.RenameSelected));
+        WireClick(duplicate, new UnityAction(tables.DuplicateSelected));
+        WireClick(delete, new UnityAction(tables.DeleteSelected));
+        WireClick(close, new UnityAction(tables.Close));
+        WireClick(open, new UnityAction(tables.OpenSelected));
+        WireClick(no, new UnityAction(tables.HideConfirm));
+        WireClick(yes, new UnityAction(tables.Confirm));
+
+        RoundCorners(panel);
+
+        MoveTo(panel, root, root.childCount - 1);
+        MoveTo(root.Find("SaveNoticeText"), root, root.childCount - 1);
+        Deactivate(confirm.gameObject);
+        Deactivate(panel.gameObject);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log("UIStyleTool: janela de mesas montada.");
+
+        SetupTopToolbar();
+    }
+
+    static RectTransform TableList(Transform window, out RectTransform content)
+    {
+        Transform existing = window.Find("TableList");
+        GameObject scrollObject;
+        if (existing != null) scrollObject = existing.gameObject;
+        else
+        {
+            var resources = new DefaultControls.Resources
+            {
+                standard = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd"),
+                background = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd"),
+                mask = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UIMask.psd"),
+            };
+            scrollObject = DefaultControls.CreateScrollView(resources);
+            scrollObject.name = "TableList";
+            Undo.RegisterCreatedObjectUndo(scrollObject, "Lista de mesas");
+            foreach (Transform part in scrollObject.GetComponentsInChildren<Transform>(true))
+                part.gameObject.layer = window.gameObject.layer;
+            scrollObject.transform.SetParent(window, false);
+        }
+
+        var scroll = scrollObject.GetComponent<ScrollRect>();
+        Undo.RecordObject(scroll, "Lista de mesas");
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 30f;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+
+        Transform horizontalBar = scrollObject.transform.Find("Scrollbar Horizontal");
+        if (horizontalBar != null)
+        {
+            scroll.horizontalScrollbar = null;
+            Undo.DestroyObjectImmediate(horizontalBar.gameObject);
+        }
+
+        var background = scrollObject.GetComponent<Image>();
+        Undo.RecordObject(background, "Lista de mesas");
+        background.color = InputColor;
+
+        var element = scrollObject.GetComponent<LayoutElement>();
+        if (element == null) element = Undo.AddComponent<LayoutElement>(scrollObject);
+        Undo.RecordObject(element, "Lista de mesas");
+        element.minHeight = 240f;
+        element.flexibleHeight = 1f;
+
+        RectTransform viewport = scroll.viewport;
+        var mask = viewport.GetComponent<Mask>();
+        if (mask != null) Undo.DestroyObjectImmediate(mask);
+        if (viewport.GetComponent<RectMask2D>() == null) Undo.AddComponent<RectMask2D>(viewport.gameObject);
+        var viewportImage = viewport.GetComponent<Image>();
+        if (viewportImage != null)
+        {
+            Undo.RecordObject(viewportImage, "Lista de mesas");
+            viewportImage.color = Color.clear;
+        }
+
+        content = scroll.content;
+        Undo.RecordObject(content, "Lista de mesas");
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = new Vector2(1f, 1f);
+        content.pivot = new Vector2(0.5f, 1f);
+        content.anchoredPosition = Vector2.zero;
+        content.sizeDelta = Vector2.zero;
+
+        var contentLayout = content.GetComponent<VerticalLayoutGroup>();
+        if (contentLayout == null) contentLayout = Undo.AddComponent<VerticalLayoutGroup>(content.gameObject);
+        Undo.RecordObject(contentLayout, "Lista de mesas");
+        contentLayout.padding = new RectOffset(8, 8, 8, 8);
+        contentLayout.spacing = 6f;
+        contentLayout.childControlWidth = true;
+        contentLayout.childControlHeight = true;
+        contentLayout.childForceExpandWidth = true;
+        contentLayout.childForceExpandHeight = false;
+
+        var contentFitter = content.GetComponent<ContentSizeFitter>();
+        if (contentFitter == null) contentFitter = Undo.AddComponent<ContentSizeFitter>(content.gameObject);
+        Undo.RecordObject(contentFitter, "Lista de mesas");
+        contentFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        contentFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        return (RectTransform)scrollObject.transform;
+    }
+
+    static TableListItem TableItemTemplate(RectTransform content)
+    {
+        RectTransform item = FindOrCreateChild(content, "ItemTemplate",
+            typeof(Image), typeof(Button), typeof(HorizontalLayoutGroup), typeof(LayoutElement), typeof(TableListItem));
+
+        var image = item.GetComponent<Image>();
+        Undo.RecordObject(image, "Item da lista");
+        image.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+        image.type = Image.Type.Sliced;
+        image.color = ButtonNormal;
+
+        var button = item.GetComponent<Button>();
+        Undo.RecordObject(button, "Item da lista");
+        button.targetGraphic = image;
+        button.transition = Selectable.Transition.ColorTint;
+        ColorBlock colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(0.85f, 0.85f, 0.9f, 1f);
+        colors.pressedColor = new Color(0.7f, 0.7f, 0.75f, 1f);
+        colors.selectedColor = Color.white;
+        colors.colorMultiplier = 1f;
+        button.colors = colors;
+
+        var row = item.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(row, "Item da lista");
+        row.padding = new RectOffset(8, 12, 8, 8);
+        row.spacing = 12f;
+        row.childAlignment = TextAnchor.MiddleLeft;
+        row.childControlWidth = true;
+        row.childControlHeight = true;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+        SetPreferredHeight(item, 80);
+
+        RectTransform frame = FindOrCreateChild(item, "ThumbFrame", typeof(LayoutElement));
+        var frameElement = frame.GetComponent<LayoutElement>();
+        Undo.RecordObject(frameElement, "Miniatura");
+        frameElement.minWidth = frameElement.preferredWidth = 100f;
+        frameElement.minHeight = frameElement.preferredHeight = 64f;
+        frameElement.flexibleWidth = 0f;
+
+        RectTransform thumb = FindOrCreateChild(frame, "Thumbnail", typeof(RawImage), typeof(AspectRatioFitter));
+        var thumbImage = thumb.GetComponent<RawImage>();
+        Undo.RecordObject(thumbImage, "Miniatura");
+        thumbImage.raycastTarget = false;
+        var fitter = thumb.GetComponent<AspectRatioFitter>();
+        Undo.RecordObject(fitter, "Miniatura");
+        fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        fitter.aspectRatio = 1f;
+
+        RectTransform texts = FindOrCreateChild(item, "Texts", typeof(VerticalLayoutGroup), typeof(LayoutElement));
+        var textsLayout = texts.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(textsLayout, "Textos do item");
+        textsLayout.spacing = 2f;
+        textsLayout.childAlignment = TextAnchor.MiddleLeft;
+        textsLayout.childControlWidth = true;
+        textsLayout.childControlHeight = true;
+        textsLayout.childForceExpandWidth = true;
+        textsLayout.childForceExpandHeight = false;
+        var textsElement = texts.GetComponent<LayoutElement>();
+        Undo.RecordObject(textsElement, "Textos do item");
+        textsElement.flexibleWidth = 1f;
+
+        Transform tableName = CreateText(texts, "Name", "Mesa", 20, true);
+        var nameLabel = tableName.GetComponent<TMP_Text>();
+        Undo.RecordObject(nameLabel, "Nome da mesa");
+        nameLabel.overflowMode = TextOverflowModes.Ellipsis;
+        Transform info = CreateText(texts, "Info", "Salva em", 15, false);
+        SecondaryText(info, false);
+
+        var listItem = item.GetComponent<TableListItem>();
+        SetReference(listItem, "button", button);
+        SetReference(listItem, "background", image);
+        SetReference(listItem, "thumbnail", thumbImage);
+        SetReference(listItem, "thumbnailFitter", fitter);
+        SetReference(listItem, "nameText", nameLabel);
+        SetReference(listItem, "infoText", info.GetComponent<TMP_Text>());
+
+        Deactivate(item.gameObject);
+        return listItem;
+    }
+
+    static Transform TableNameField(Transform window)
+    {
+        Transform field = window.Find("NameField");
+        if (field == null)
+        {
+            var resources = new TMP_DefaultControls.Resources
+            {
+                inputField = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd")
+            };
+            GameObject created = TMP_DefaultControls.CreateInputField(resources);
+            created.name = "NameField";
+            Undo.RegisterCreatedObjectUndo(created, "Nome da mesa");
+            foreach (Transform part in created.GetComponentsInChildren<Transform>(true))
+                part.gameObject.layer = window.gameObject.layer;
+            created.transform.SetParent(window, false);
+            field = created.transform;
+        }
+
+        var input = field.GetComponent<TMP_InputField>();
+        Undo.RecordObject(input, "Nome da mesa");
+        input.characterLimit = TableLibrary.MaxNameLength;
+        input.lineType = TMP_InputField.LineType.SingleLine;
+        StyleDarkInput(field, "Nome da mesa");
+        return field;
+    }
+
+    static RectTransform ButtonRow(Transform parent, string name)
+    {
+        RectTransform row = FindOrCreateChild(parent, name, typeof(HorizontalLayoutGroup));
+        var layout = row.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(layout, "Linha de botões");
+        layout.spacing = 10f;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        SetPreferredHeight(row, 44);
+        return row;
+    }
+
+    static void SecondaryText(Transform target, bool wrap)
+    {
+        var text = target.GetComponent<TMP_Text>();
+        Undo.RecordObject(text, "Texto secundário");
+        text.color = PlaceholderColor;
+        text.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+        text.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
+    static void Deactivate(GameObject target)
+    {
+        if (!target.activeSelf) return;
+        Undo.RecordObject(target, "Esconder");
+        target.SetActive(false);
     }
 
     static void AddMasterOnly(Transform toolbar, params GameObject[] objects)

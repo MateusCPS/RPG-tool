@@ -25,6 +25,7 @@ public class TableSaveService : MonoBehaviour
     public bool HasCurrent => current != null;
     public string CurrentId => current?.Id;
     public string CurrentName => current?.Name ?? "";
+    public bool HasUnsavedTable => current == null && (tokens.Tokens.Count > 0 || map.ImageBytes != null);
 
     string LegacyPath => Path.Combine(Application.persistentDataPath, "autosave.mesa");
 
