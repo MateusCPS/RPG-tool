@@ -67,7 +67,7 @@ public class TableSaveService : MonoBehaviour
     public void Open(string id)
     {
         if (!tokens.CanManageTokens) return;
-        SaveBeforeSwitching();
+        SaveBeforeSwitching(id);
 
         try
         {
@@ -96,7 +96,7 @@ public class TableSaveService : MonoBehaviour
     public void NewTable(string name)
     {
         if (!tokens.CanManageTokens) return;
-        SaveBeforeSwitching();
+        SaveBeforeSwitching(null);
 
         try
         {
@@ -179,9 +179,9 @@ public class TableSaveService : MonoBehaviour
         }
     }
 
-    void SaveBeforeSwitching()
+    void SaveBeforeSwitching(string nextId)
     {
-        if (current != null) Save(false);
+        if (current != null && current.Id != nextId) Save(false);
     }
 
     byte[] MakeThumbnail() =>
