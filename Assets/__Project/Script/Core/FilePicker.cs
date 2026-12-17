@@ -8,16 +8,44 @@ using AOT;
 
 public static class FilePicker
 {
-    public static void PickImage(Action<byte[], string> onPicked)
+    const string ImageLabel = "Imagens";
+    const string ImageExtensions = "png,jpg,jpeg";
+    const string ImageAccept = "image/png,image/jpeg";
+    const string TableLabel = "Mesa";
+    const string TableExtensions = "mesa";
+    const string TableAccept = ".mesa";
+
+    public static void PickImage(Action<byte[], string> onPicked) =>
+        Pick("Escolher imagem", ImageLabel, ImageExtensions, ImageAccept, onPicked);
+
+    public static void PickTable(Action<byte[], string> onPicked) =>
+        Pick("Importar mesa", TableLabel, TableExtensions, TableAccept, onPicked);
+
+    public static bool SaveTable(byte[] bytes, string fileName)
     {
 #if UNITY_EDITOR
-        string path = UnityEditor.EditorUtility.OpenFilePanelWithFilters("Escolher imagem", "", new[] { "Imagens", "png,jpg,jpeg" });
+        string path = UnityEditor.EditorUtility.SaveFilePanel("Exportar mesa", "", Path.GetFileNameWithoutExtension(fileName), TableExtensions);
+        return Write(path, bytes);
+#elif UNITY_STANDALONE_WIN
+        return Write(WindowsFileDialog.SaveFile("Exportar mesa", TableLabel, TableExtensions, fileName), bytes);
+#elif UNITY_WEBGL
+        FilePicker_Download(fileName, bytes, bytes.Length);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    static void Pick(string title, string label, string extensions, string accept, Action<byte[], string> onPicked)
+    {
+#if UNITY_EDITOR
+        string path = UnityEditor.EditorUtility.OpenFilePanelWithFilters(title, "", new[] { label, extensions });
         Deliver(path, onPicked);
 #elif UNITY_STANDALONE_WIN
-        Deliver(WindowsFileDialog.OpenFile("Escolher imagem"), onPicked);
+        Deliver(WindowsFileDialog.OpenFile(title, label, extensions), onPicked);
 #elif UNITY_WEBGL
         pending = onPicked;
-        FilePicker_Open("image/png,image/jpeg", OnBrowserPicked);
+        FilePicker_Open(accept, OnBrowserPicked);
 #else
         onPicked(null, null);
 #endif
@@ -34,6 +62,13 @@ public static class FilePicker
 
         onPicked(File.ReadAllBytes(path), Path.GetFileNameWithoutExtension(path));
     }
+
+    static bool Write(string path, byte[] bytes)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        File.WriteAllBytes(path, bytes);
+        return true;
+    }
 #endif
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -43,6 +78,9 @@ public static class FilePicker
 
     [DllImport("__Internal")]
     static extern void FilePicker_Open(string accept, PickedCallback callback);
+
+    [DllImport("__Internal")]
+    static extern void FilePicker_Download(string fileName, byte[] data, int length);
 
     [MonoPInvokeCallback(typeof(PickedCallback))]
     static void OnBrowserPicked(IntPtr data, int length, IntPtr name)

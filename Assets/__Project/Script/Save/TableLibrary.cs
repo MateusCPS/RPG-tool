@@ -7,6 +7,7 @@ public class TableLibrary
     public const string Extension = ".mesa";
     public const int MaxNameLength = 60;
     const string DefaultName = "Mesa sem nome";
+    const string InvalidFileChars = "<>:\"/\\|?*";
 
     static readonly Dictionary<string, byte[]> NoAssets = new Dictionary<string, byte[]>();
 
@@ -98,13 +99,25 @@ public class TableLibrary
         return table;
     }
 
-    public byte[] Export(string id) => File.ReadAllBytes(PathOf(id));
+    public byte[] Export(string id)
+    {
+        MesaContents contents = Load(id);
+        return MesaArchive.Write(contents.Table, contents.Assets, contents.Thumbnail);
+    }
 
     public static string CleanName(string name)
     {
         string clean = (name ?? "").Trim();
         if (clean.Length == 0) return DefaultName;
         return clean.Length > MaxNameLength ? clean.Substring(0, MaxNameLength).TrimEnd() : clean;
+    }
+
+    public static string FileNameOf(string name)
+    {
+        char[] chars = CleanName(name).ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] < ' ' || InvalidFileChars.IndexOf(chars[i]) >= 0) chars[i] = '_';
+        return new string(chars) + Extension;
     }
 
     static TableEntry ReadEntry(string path)

@@ -36,5 +36,18 @@ mergeInto(LibraryManager.library,{
         input.addEventListener('cancel', function () { finish(null, ''); });
 
         input.click();
+    },
+
+    FilePicker_Download: function (fileName, data, length) {
+        var bytes = HEAPU8.slice(data, data + length);
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = UTF8ToString(fileName);
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     }
 });

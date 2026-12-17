@@ -149,4 +149,44 @@ public class TableLibraryTests
     {
         Assert.AreEqual(TableLibrary.MaxNameLength, TableLibrary.CleanName(new string('a', 200)).Length);
     }
+
+    [Test]
+    public void Import_NotAMesaFile_ThrowsAndAddsNothing()
+    {
+        Assert.Throws<SaveCorruptException>(() => library.Import(Encoding.UTF8.GetBytes("isto não é uma mesa")));
+        Assert.AreEqual(0, library.List().Count);
+    }
+
+    [Test]
+    public void Export_ThenImportInOtherLibrary_KeepsNameAndAssets()
+    {
+        var table = new TableDocument { Name = "Viajante" };
+        var assets = new Dictionary<string, byte[]> { { "abc", new byte[] { 1, 2, 3 } } };
+        library.Save(table, assets, null);
+
+        var other = new TableLibrary(Path.Combine(folder, "outra"));
+        TableDocument imported = other.Import(library.Export(table.Id));
+        MesaContents loaded = other.Load(imported.Id);
+
+        Assert.AreEqual("Viajante", loaded.Table.Name);
+        CollectionAssert.AreEqual(assets["abc"], loaded.Assets["abc"]);
+    }
+
+    [Test]
+    public void Export_DamagedFileWithBackup_ExportsTheBackup()
+    {
+        TableDocument table = library.Create("Reserva");
+        library.Rename(table.Id, "Reserva");
+        File.WriteAllBytes(library.PathOf(table.Id), Encoding.UTF8.GetBytes("estragado"));
+
+        MesaContents exported = MesaArchive.Read(library.Export(table.Id));
+        Assert.AreEqual("Reserva", exported.Table.Name);
+    }
+
+    [TestCase("Frota: parte 1/2?", "Frota_ parte 1_2_.mesa")]
+    [TestCase("   ", "Mesa sem nome.mesa")]
+    public void FileNameOf_Name_ReturnsSafeFileName(string name, string expected)
+    {
+        Assert.AreEqual(expected, TableLibrary.FileNameOf(name));
+    }
 }

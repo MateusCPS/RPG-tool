@@ -163,6 +163,59 @@ public class TableSaveService : MonoBehaviour
         }
     }
 
+    public void ExportTable(string id, string name)
+    {
+        if (!tokens.CanManageTokens) return;
+
+        try
+        {
+            if (current != null && current.Id == id) Save(false);
+            if (FilePicker.SaveTable(library.Export(id), TableLibrary.FileNameOf(name)))
+                Notice?.Invoke($"Mesa \"{name}\" exportada.");
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível exportar a mesa.");
+        }
+    }
+
+    public void ImportTable(Action<string> imported)
+    {
+        if (!tokens.CanManageTokens) return;
+        FilePicker.PickTable((bytes, _) =>
+        {
+            string id = Import(bytes);
+            if (id != null) imported?.Invoke(id);
+        });
+    }
+
+    string Import(byte[] bytes)
+    {
+        if (bytes == null) return null;
+
+        try
+        {
+            TableDocument table = library.Import(bytes);
+            Notice?.Invoke($"Mesa \"{table.Name}\" importada.");
+            return table.Id;
+        }
+        catch (SaveTooNewException e)
+        {
+            Notice?.Invoke(e.Message);
+        }
+        catch (SaveCorruptException)
+        {
+            Notice?.Invoke("Esse arquivo não é uma mesa válida.");
+        }
+        catch (Exception e) when (IsFileProblem(e))
+        {
+            Debug.LogException(e);
+            Notice?.Invoke("Não foi possível importar a mesa.");
+        }
+        return null;
+    }
+
     void Save(bool manual)
     {
         if (current == null || !tokens.CanManageTokens) return;

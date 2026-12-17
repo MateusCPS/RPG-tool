@@ -17,6 +17,7 @@ public class TablesPanel : MonoBehaviour
     [SerializeField] Button renameButton;
     [SerializeField] Button duplicateButton;
     [SerializeField] Button deleteButton;
+    [SerializeField] Button exportButton;
     [SerializeField] GameObject confirmRow;
     [SerializeField] TMP_Text confirmText;
 
@@ -82,6 +83,20 @@ public class TablesPanel : MonoBehaviour
         });
     }
 
+    public void ImportTable()
+    {
+        HideConfirm();
+        saves.ImportTable(OnImported);
+    }
+
+    public void ExportSelected()
+    {
+        if (selected == null || !selected.Entry.CanOpen) return;
+        HideConfirm();
+        saves.ExportTable(selected.Entry.Id, selected.Entry.Name);
+        Refresh();
+    }
+
     public void Confirm()
     {
         Action action = pendingAction;
@@ -114,6 +129,11 @@ public class TablesPanel : MonoBehaviour
         Close();
     }
 
+    void OnImported(string id)
+    {
+        if (isActiveAndEnabled) Refresh(id);
+    }
+
     void Select(TableListItem item)
     {
         if (selected != null) selected.SetSelected(false);
@@ -124,9 +144,10 @@ public class TablesPanel : MonoBehaviour
         RefreshButtons();
     }
 
-    void Refresh()
+    void Refresh() => Refresh(selected != null ? selected.Entry.Id : saves.CurrentId);
+
+    void Refresh(string selectedId)
     {
-        string selectedId = selected != null ? selected.Entry.Id : saves.CurrentId;
         selected = null;
 
         List<TableEntry> entries = saves.Library.List();
@@ -159,6 +180,7 @@ public class TablesPanel : MonoBehaviour
         openButton.interactable = canOpen;
         renameButton.interactable = canOpen;
         duplicateButton.interactable = canOpen;
+        exportButton.interactable = canOpen;
         deleteButton.interactable = hasSelection;
         openLabel.SetText(hasSelection && selected.Entry.Id == saves.CurrentId ? "Recarregar" : "Abrir");
     }

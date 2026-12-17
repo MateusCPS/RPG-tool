@@ -862,7 +862,7 @@ public static class UIStyleTool
         Undo.RecordObject(window, "Janela de mesas");
         window.anchorMin = window.anchorMax = window.pivot = new Vector2(0.5f, 0.5f);
         window.anchoredPosition = Vector2.zero;
-        window.sizeDelta = new Vector2(620f, 660f);
+        window.sizeDelta = new Vector2(620f, 720f);
         window.localScale = Vector3.one;
 
         var windowImage = window.GetComponent<Image>();
@@ -901,6 +901,10 @@ public static class UIStyleTool
         Transform rename = CreateButton(actions, "RenameButton", "Renomear");
         Transform duplicate = CreateButton(actions, "DuplicateButton", "Duplicar");
 
+        RectTransform files = ButtonRow(window, "FileRow");
+        Transform importButton = CreateButton(files, "ImportButton", "Importar");
+        Transform exportButton = CreateButton(files, "ExportButton", "Exportar");
+
         RectTransform confirm = FindOrCreateChild(window, "ConfirmRow", typeof(Image), typeof(VerticalLayoutGroup));
         var confirmImage = confirm.GetComponent<Image>();
         Undo.RecordObject(confirmImage, "Confirmação");
@@ -929,14 +933,14 @@ public static class UIStyleTool
         Transform close = CreateButton(main, "CloseButton", "Fechar");
         Transform open = CreateButton(main, "OpenButton", "Abrir");
 
-        foreach (Transform button in new[] { rename, duplicate, no, close })
+        foreach (Transform button in new[] { rename, duplicate, importButton, exportButton, no, close })
             StyleButton(button, ButtonNormal, ButtonHighlighted, 44, 18, null);
         StyleButton(create, AccentNormal, AccentHighlighted, 44, 18, null);
         StyleButton(open, AccentNormal, AccentHighlighted, 44, 18, null);
         StyleButton(yes, DamageNormal, DamageHighlighted, 44, 18, null);
         StyleButton(delete, DamageNormal, DamageHighlighted, 44, 18, null);
 
-        Transform[] order = { title, current, list, empty, nameField, actions, confirm, main };
+        Transform[] order = { title, current, list, empty, nameField, actions, files, confirm, main };
         for (int i = 0; i < order.Length; i++) MoveTo(order[i], window, i);
 
         var tables = panel.GetComponent<TablesPanel>();
@@ -951,6 +955,7 @@ public static class UIStyleTool
         SetReference(tables, "renameButton", rename.GetComponent<Button>());
         SetReference(tables, "duplicateButton", duplicate.GetComponent<Button>());
         SetReference(tables, "deleteButton", delete.GetComponent<Button>());
+        SetReference(tables, "exportButton", exportButton.GetComponent<Button>());
         SetReference(tables, "confirmRow", confirm.gameObject);
         SetReference(tables, "confirmText", confirmLabel);
 
@@ -958,6 +963,8 @@ public static class UIStyleTool
         WireClick(rename, new UnityAction(tables.RenameSelected));
         WireClick(duplicate, new UnityAction(tables.DuplicateSelected));
         WireClick(delete, new UnityAction(tables.DeleteSelected));
+        WireClick(importButton, new UnityAction(tables.ImportTable));
+        WireClick(exportButton, new UnityAction(tables.ExportSelected));
         WireClick(close, new UnityAction(tables.Close));
         WireClick(open, new UnityAction(tables.OpenSelected));
         WireClick(no, new UnityAction(tables.HideConfirm));
