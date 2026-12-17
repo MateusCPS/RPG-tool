@@ -8,16 +8,18 @@ public static class MesaArchive
 {
     const string TableEntry = "mesa.json";
     const string AssetFolder = "assets/";
+    const string ThumbnailEntry = "thumb.jpg";
 
     const CompressionLevel TableCompression = CompressionLevel.Optimal;
 
-    public static byte[] Write(TableDocument table, IReadOnlyDictionary<string, byte[]> assets)
+    public static byte[] Write(TableDocument table, IReadOnlyDictionary<string, byte[]> assets, byte[] thumbnail = null)
     {
         using (var memory = new MemoryStream())
         {
             using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
             {
                 WriteEntry(zip, TableEntry, Encoding.UTF8.GetBytes(TableSerializer.ToJson(table)), TableCompression);
+                if (thumbnail != null) WriteEntry(zip, ThumbnailEntry, thumbnail, CompressionLevel.NoCompression); 
                 foreach (KeyValuePair<string, byte[]> asset in assets)
                     WriteEntry(zip, AssetFolder + asset.Key, asset.Value, CompressionLevel.NoCompression);
             }
@@ -27,9 +29,18 @@ public static class MesaArchive
 
     public static MesaContents Read(byte[] bytes)
     {
+        using (var stream = new MemoryStream(bytes)) return Read(stream, true);
+    }
+
+
+    public static MesaContents ReadSummary(Stream stream) => Read(stream, false);
+
+
+    static MesaContents Read(Stream stream, bool withAssets)
+    {
         try
         {
-            using (var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Read, true))
             {
                 ZipArchiveEntry tableEntry = zip.GetEntry(TableEntry) ?? throw new SaveCorruptException("O arquivo não tem a mesa (mesa.json).", null);
 
@@ -37,6 +48,11 @@ public static class MesaArchive
                 {
                     Table = TableSerializer.FromJson(Encoding.UTF8.GetString(ReadEntry(tableEntry)))
                 };
+
+                ZipArchiveEntry thumbnailEntry = zip.GetEntry(ThumbnailEntry); 
+                if (thumbnailEntry != null) contents.Thumbnail = ReadEntry(thumbnailEntry);
+
+                if (!withAssets) return contents; 
 
                 foreach (ZipArchiveEntry entry in zip.Entries)
                 {

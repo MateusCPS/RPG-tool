@@ -51,6 +51,18 @@ public static class ImageLoader
         return texture;
     }
 
+    public static byte[] EncodeThumbnail(Texture source, int maxSize)
+    {
+        float scale = Mathf.Min(1f, (float)maxSize / Mathf.Max(source.width, source.height));
+        int width = Mathf.Max(1, Mathf.RoundToInt(source.width * scale));
+        int height = Mathf.Max(1, Mathf.RoundToInt(source.height * scale));
+
+        Texture2D small = Resize(source, width, height);
+        byte[] bytes = small.EncodeToJPG(JpgQuality);
+        Object.Destroy(small);
+        return bytes;
+    }
+
     static byte[] Encode(Texture2D texture, bool keepAlpha) => 
         keepAlpha ? texture.EncodeToPNG() : texture.EncodeToJPG(JpgQuality);
     
