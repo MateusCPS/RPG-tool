@@ -12524,7 +12524,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   chunkSize: 8192
   retrySeconds: 3
-  chunksInFlight: 1
+  chunksInFlight: 8
   chunksInFlightWeb: 4
   maxChunksPerRequest: 16
   logTransfers: 1
