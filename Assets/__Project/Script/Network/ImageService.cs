@@ -22,6 +22,7 @@ public class ImageService : NetworkBehaviour
         public float LastActivity;
         public bool Local;
         public bool Ready;
+        public bool Quiet;
         public readonly List<Action<Texture2D>> Callbacks = new List<Action<Texture2D>>();
     }
 
@@ -70,7 +71,7 @@ public class ImageService : NetworkBehaviour
 
     public bool TryGetBytes(string hash, out byte[] bytes) => served.TryGetValue(hash, out bytes);
 
-    public void Get(string hash, Action<Texture2D> onReady)
+    public void Get(string hash, Action<Texture2D> onReady, bool showProgress = true)
     {
         if (recieved.TryGetValue(hash, out Texture2D cached))
         {
@@ -94,7 +95,7 @@ public class ImageService : NetworkBehaviour
         }
 
         float now = Time.unscaledTime;
-        var download = new Download { StartTime = now, LastActivity = now };
+        var download = new Download { StartTime = now, LastActivity = now, Quiet = !showProgress };
         download.Callbacks.Add(onReady);
         downloads[hash] = download;
         RequestChunksRpc(hash, 0, 1);
@@ -195,7 +196,7 @@ public class ImageService : NetworkBehaviour
         long done = 0;
         foreach (Download download in downloads.Values)
         {
-            if (download.Local) continue;
+            if (download.Local || download.Quiet) continue;
             anyRemote = true;
             if (download.Buffer == null) continue;
             total += download.Buffer.Length;

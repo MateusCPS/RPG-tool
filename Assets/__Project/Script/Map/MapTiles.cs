@@ -14,16 +14,19 @@ public class MapTiles : MonoBehaviour
     [SerializeField] int keepMargin = 2;
     [SerializeField] float minScreenPixels = 0.5f;
     [SerializeField] float height = 0.005f;
+    [SerializeField] int maxLoading = 4;
 
     class Tile
     {
         public GameObject Object;
         public Material Material;
         public string Hash;
+        public bool Loading;
     }
 
     readonly Dictionary<int, Tile> shown = new Dictionary<int, Tile>();
     readonly Stack<Tile> pool = new Stack<Tile>();
+    readonly List<int> visible = new List<int>();
     readonly List<int> wanted = new List<int>();
     readonly List<int> kept = new List<int>();
     readonly List<int> toRelease = new List<int>();
@@ -34,6 +37,7 @@ public class MapTiles : MonoBehaviour
     Texture2D cutBuffer;
     int nextToCut;
     int generation;
+    bool cutHere;
     Mesh quadMesh;
     Material template;
 
@@ -89,6 +93,23 @@ public class MapTiles : MonoBehaviour
         hashes = new string[layout.Count];
         cutBuffer = new Texture2D(tileSize, tileSize, TextureFormat.RGBA32, false);
         nextToCut = 0;
+        cutHere = true;
+    }
+
+    public void UseRemote(int imageWidth, int imageHeight, int size, string[] tileHashes)
+    {
+        Clear();
+        if (imageWidth <= 0 || imageHeight <= 0 || size <= 0) return;
+
+        var remoteLayout = new MapTileLayout(imageWidth, imageHeight, size);
+        if (tileHashes.Length != remoteLayout.Count)
+        {
+            Debug.LogError($"Lista de ladrilhos com {tileHashes.Length} itens; o mapa precisa de {remoteLayout.Count}.");
+            return;
+        }
+
+        layout = remoteLayout;
+        hashes = tileHashes;
     }
 
     void OnCalibrationChanged()
@@ -121,18 +142,36 @@ public class MapTiles : MonoBehaviour
         GetView(out float minX, out float minY, out float maxX, out float maxY);
         layout.CollectVisible(minX, minY, maxX, maxY, keepMargin, kept);
         layout.CollectVisible(minX, minY, maxX, maxY, loadMargin, wanted);
+        layout.CollectVisible(minX, minY, maxX, maxY, 0, visible);
 
         toRelease.Clear();
         foreach (int index in shown.Keys)
             if (!kept.Contains(index)) toRelease.Add(index);
         for (int i = 0; i < toRelease.Count; i++) Release(toRelease[i]);
 
-        for (int i = 0; i < wanted.Count; i++)
+        int loading = CountLoading();
+        loading = ShowFrom(visible, loading);
+        ShowFrom(wanted, loading);
+    }
+
+    int ShowFrom(List<int> indices, int loading)
+    {
+        for (int i = 0; i < indices.Count && loading < maxLoading; i++)
         {
-            int index = wanted[i];
+            int index = indices[i];
             if (shown.ContainsKey(index) || string.IsNullOrEmpty(hashes[index])) continue;
             Show(index);
+            loading++;
         }
+        return loading;
+    }
+
+    int CountLoading()
+    {
+        int count = 0;
+        foreach (Tile tile in shown.Values)
+            if (tile.Loading) count++;
+        return count;
     }
 
     bool UsesTiles()
@@ -160,17 +199,21 @@ public class MapTiles : MonoBehaviour
     {
         Tile tile = pool.Count > 0 ? pool.Pop() : CreateTile();
         tile.Hash = hashes[index];
+        tile.Loading = true;
         Place(tile, index);
         shown[index] = tile;
 
         int requestGeneration = generation;
-        images.Get(tile.Hash, texture => OnTileTexture(index, tile, requestGeneration, texture));
+        images.Get(tile.Hash, texture => OnTileTexture(index, tile, requestGeneration, texture), false);
     }
 
     void OnTileTexture(int index, Tile tile, int requestGeneration, Texture2D texture)
     {
-        if (requestGeneration != generation || texture == null) return;
+        if (requestGeneration != generation) return;
         if (!shown.TryGetValue(index, out Tile current) || current != tile) return;
+
+        tile.Loading = false;
+        if (texture == null) return;
 
         texture.wrapMode = TextureWrapMode.Clamp;
         tile.Material.mainTexture = texture;
@@ -185,6 +228,7 @@ public class MapTiles : MonoBehaviour
         tile.Material.mainTexture = null;
         tile.Object.SetActive(false);
         tile.Hash = null;
+        tile.Loading = false;
         pool.Push(tile);
     }
 
@@ -234,12 +278,12 @@ public class MapTiles : MonoBehaviour
         return new Tile { Object = tileObject, Material = material };
     }
 
-    void Clear()
+    public void Clear()
     {
         generation++;
         ReleaseAll();
 
-        if (hashes != null)
+        if (cutHere && hashes != null)
             foreach (string hash in hashes)
                 if (!string.IsNullOrEmpty(hash)) images.Unregister(hash);
 
@@ -249,5 +293,6 @@ public class MapTiles : MonoBehaviour
         cutBuffer = null;
         layout = null;
         hashes = null;
+        cutHere = false;
     }
 }

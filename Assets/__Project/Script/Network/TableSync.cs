@@ -8,12 +8,16 @@ public class TableSync : NetworkBehaviour
     [SerializeField] TableGrid grid;
     [SerializeField] MapBoard map;
     [SerializeField] ImageService images;
+    [SerializeField] MapTiles tiles;
 
     readonly NetworkVariable<TableState> state = new NetworkVariable<TableState>();
+    readonly NetworkVariable<MapTileSet> tileSet = new NetworkVariable<MapTileSet>();
     string mapHash = "";
     string previewHash = "";
     Vector2Int mapSize;
     string appliedMapHash = "";
+    string previewShownFor;
+    string tilesAppliedFor;
 
     public override void OnNetworkSpawn()
     {
@@ -24,12 +28,17 @@ public class TableSync : NetworkBehaviour
             grid.VisibilityChanged += Publish;
             map.MapChanged += OnMapChanged;
             map.CalibrationChanged += Publish;
+            tiles.TilesReady += PublishTiles;
             OnMapChanged();
+            if (!tiles.IsCutting && tiles.Hashes != null) PublishTiles();
             return;
         }
 
         state.OnValueChanged += OnStateChanged;
+        tileSet.OnValueChanged += OnTileSetChanged;
         appliedMapHash = null;
+        previewShownFor = null;
+        tilesAppliedFor = null;
         Apply(state.Value);
     }
 
@@ -43,11 +52,16 @@ public class TableSync : NetworkBehaviour
             grid.VisibilityChanged -= Publish;
             map.MapChanged -= OnMapChanged;
             map.CalibrationChanged -= Publish;
+            tiles.TilesReady -= PublishTiles;
             return;
         }
 
         state.OnValueChanged -= OnStateChanged;
+        tileSet.OnValueChanged -= OnTileSetChanged;
         appliedMapHash = null;
+        previewShownFor = null;
+        tilesAppliedFor = null;
+        tiles.Clear();
         map.ResetToDefault();
         tokens.ApplyCombat(false, 0);
     }
@@ -67,6 +81,7 @@ public class TableSync : NetworkBehaviour
             mapSize = Vector2Int.zero;
         }
 
+        tileSet.Value = new MapTileSet();
         Publish();
     }
 
@@ -89,6 +104,21 @@ public class TableSync : NetworkBehaviour
         state.Value = table;
     }
 
+    void PublishTiles()
+    {
+        if (mapHash.Length == 0 || tiles.Layout == null || tiles.Hashes == null) return;
+
+        var set = new MapTileSet { TileSize = tiles.Layout.TileSize };
+        set.MapHash.CopyFromTruncated(mapHash);
+        if (set.Hashes.CopyFrom(string.Join(MapTileSet.Separator.ToString(), tiles.Hashes)) != CopyError.None)
+        {
+            Debug.LogError($"O mapa tem ladrilhos demais para enviar ({tiles.Hashes.Count}).");
+            return;
+        }
+
+        tileSet.Value = set;
+    }
+
     void OnStateChanged(TableState previous, TableState current)
     {
         Apply(current);
@@ -100,6 +130,9 @@ public class TableSync : NetworkBehaviour
         if (hash != appliedMapHash)
         {
             appliedMapHash = hash;
+            previewShownFor = null;
+            tilesAppliedFor = null;
+            tiles.Clear();
             string preview = table.MapPreviewHash.ToString();
             if (preview.Length > 0)
             {
@@ -117,7 +150,27 @@ public class TableSync : NetworkBehaviour
 
         TableState table = state.Value;
         map.SetPreview(texture, new Vector2Int(table.MapWidth, table.MapHeight));
+        previewShownFor = hash;
         ApplySettings(table);
+        TryApplyTiles();
+    }
+
+    void OnTileSetChanged(MapTileSet previous, MapTileSet current)
+    {
+        TryApplyTiles();
+    }
+
+    void TryApplyTiles()
+    {
+        MapTileSet set = tileSet.Value;
+        string forMap = set.MapHash.ToString();
+        if (forMap.Length == 0 || forMap != appliedMapHash) return;
+        if (previewShownFor != forMap || tilesAppliedFor == forMap) return;
+
+        TableState table = state.Value;
+        string[] hashes = set.Hashes.ToString().Split(MapTileSet.Separator);
+        tilesAppliedFor = forMap;
+        tiles.UseRemote(table.MapWidth, table.MapHeight, set.TileSize, hashes);
     }
 
     void ApplySettings(TableState table)
