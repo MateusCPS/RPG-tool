@@ -11,6 +11,7 @@ public class ImageService : NetworkBehaviour
     [SerializeField] int chunksInFlightWeb = 4;
     [SerializeField] int maxChunksPerRequest = 16;
     [SerializeField] bool logTransfers;
+    [SerializeField] int decodesPerFrame = 1;
 
     class Download
     {
@@ -19,12 +20,16 @@ public class ImageService : NetworkBehaviour
         public ChunkWindow Window;
         public float StartTime;
         public float LastActivity;
+        public bool Local;
+        public bool Ready;
         public readonly List<Action<Texture2D>> Callbacks = new List<Action<Texture2D>>();
     }
 
     readonly Dictionary<string, byte[]> served = new Dictionary<string, byte[]>();
     readonly Dictionary<string, Texture2D> recieved = new Dictionary<string, Texture2D>();
     readonly Dictionary<string, Download> downloads = new Dictionary<string, Download>();
+    readonly Queue<string> decodeQueue = new Queue<string>();
+    readonly List<string> remoteHashes = new List<string>();
 
     public event Action<float> DownloadProgress;
 
@@ -32,12 +37,14 @@ public class ImageService : NetworkBehaviour
 
     void Update()
     {
+        DecodeNext();
         if (IsServer || !IsSpawned || downloads.Count == 0) return;
 
         float now = Time.unscaledTime;
         foreach (KeyValuePair<string, Download> pair in downloads)
         {
             Download download = pair.Value;
+            if (download.Local || download.Ready) continue;
             if (now - download.LastActivity < retrySeconds) continue;
 
             download.LastActivity = now;
@@ -59,6 +66,8 @@ public class ImageService : NetworkBehaviour
         return hash;
     }
 
+    public void Unregister(string hash) => served.Remove(hash);
+
     public bool TryGetBytes(string hash, out byte[] bytes) => served.TryGetValue(hash, out bytes);
 
     public void Get(string hash, Action<Texture2D> onReady)
@@ -75,11 +84,26 @@ public class ImageService : NetworkBehaviour
             return;
         }
 
+        if (served.TryGetValue(hash, out byte[] local))
+        {
+            var localDownload = new Download { Buffer = local, Local = true, Ready = true };
+            localDownload.Callbacks.Add(onReady);
+            downloads[hash] = localDownload;
+            decodeQueue.Enqueue(hash);
+            return;
+        }
+
         float now = Time.unscaledTime;
         var download = new Download { StartTime = now, LastActivity = now };
         download.Callbacks.Add(onReady);
         downloads[hash] = download;
         RequestChunksRpc(hash, 0, 1);
+    }
+
+    public void Release(string hash)
+    {
+        if (recieved.Remove(hash, out Texture2D texture)) Destroy(texture);
+        if (downloads.Remove(hash)) ReportProgress();
     }
 
     [Rpc(SendTo.Server)]
@@ -106,7 +130,7 @@ public class ImageService : NetworkBehaviour
     [Rpc(SendTo.SpecifiedInParams)]
     void RecieveChunkRpc(string hash, int index, int totalLength, byte[] chunk, RpcParams rpcParams)
     {
-        if (!downloads.TryGetValue(hash, out Download download)) return;
+        if (!downloads.TryGetValue(hash, out Download download) || download.Local || download.Ready) return;
 
         if (download.Window == null)
         {
@@ -142,33 +166,44 @@ public class ImageService : NetworkBehaviour
 
     void Complete(string hash, Download download)
     {
-        downloads.Remove(hash);
+        download.Ready = true;
         if (logTransfers) LogTransfer(hash, download);
-        ReportProgress();
+        decodeQueue.Enqueue(hash);
+    }
 
-        Texture2D texture = Decode(hash, download.Buffer);
-        if (texture != null) recieved[hash] = texture;
-        foreach (Action<Texture2D> callback in download.Callbacks) callback(texture);
+    void DecodeNext()
+    {
+        int opened = 0;
+        while (opened < decodesPerFrame && decodeQueue.Count > 0)
+        {
+            string hash = decodeQueue.Dequeue();
+            if (!downloads.TryGetValue(hash, out Download download) || !download.Ready) continue;
+
+            downloads.Remove(hash);
+            Texture2D texture = Decode(hash, download.Buffer);
+            if (texture != null) recieved[hash] = texture;
+            foreach (Action<Texture2D> callback in download.Callbacks) callback(texture);
+            if (!download.Local) ReportProgress();
+            opened++;
+        }
     }
 
     void ReportProgress()
     {
-        if (downloads.Count == 0)
-        {
-            DownloadProgress?.Invoke(1f);
-            return;
-        }
-
+        bool anyRemote = false;
         long total = 0;
         long done = 0;
         foreach (Download download in downloads.Values)
         {
+            if (download.Local) continue;
+            anyRemote = true;
             if (download.Buffer == null) continue;
             total += download.Buffer.Length;
             done += download.Recieved;
         }
 
-        DownloadProgress?.Invoke(total > 0 ? (float)done / total : 0f);
+        if (!anyRemote) DownloadProgress?.Invoke(1f);
+        else DownloadProgress?.Invoke(total > 0 ? (float)done / total : 0f);
     }
 
     void LogTransfer(string hash, Download download)
@@ -180,9 +215,12 @@ public class ImageService : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
-        bool hadPending = downloads.Count > 0;
-        downloads.Clear();
-        if (hadPending) DownloadProgress?.Invoke(1f);
+        remoteHashes.Clear();
+        foreach (KeyValuePair<string, Download> pair in downloads)
+            if (!pair.Value.Local) remoteHashes.Add(pair.Key);
+
+        for (int i = 0; i < remoteHashes.Count; i++) downloads.Remove(remoteHashes[i]);
+        if (remoteHashes.Count > 0) DownloadProgress?.Invoke(1f);
         base.OnNetworkDespawn();
     }
 
@@ -195,7 +233,7 @@ public class ImageService : NetworkBehaviour
         }
 
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-        if (!texture.LoadImage(bytes))
+        if (!texture.LoadImage(bytes, true))
         {
             Destroy(texture);
             return null;

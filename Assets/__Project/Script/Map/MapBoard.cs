@@ -16,23 +16,36 @@ public class MapBoard : MonoBehaviour
     [SerializeField] float pixelsPerCell = 70f;           
     [SerializeField] Vector2 offsetPixels = Vector2.zero;  
     [SerializeField] float cellSize = 1.5f;               
-    [SerializeField] int maxImageSize = 2048;
+
+    [Header("Tamanho do mapa")]
+    [SerializeField] int maxImageSizeDesktop = 8192;
+    [SerializeField] int maxImageSizeWeb = 4096;
+    [SerializeField] int previewDivisor = 16;
+    [SerializeField] int minPreviewSize = 64;
+    [SerializeField] int maxPreviewSize = 1024;
 
     MeshRenderer meshRenderer;
     Material material;
     Texture2D image;
+    Texture2D source;
     Vector2Int pixelSize;
     bool ownsImage;
     bool started;
 
     public Vector2 SizeInMeters { get; private set; }
     public byte[] ImageBytes { get; private set; }
+    public byte[] PreviewBytes { get; private set; }
+    public Vector2Int PixelSize => pixelSize;
     public Texture Image => image;
     public event System.Action MapChanged; 
     public event System.Action CalibrationChanged; 
 
     public float PixelsPerCell => pixelsPerCell;
     public Vector2 OffsetPixels => offsetPixels;
+
+    int MaxImageSize => Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform
+        ? maxImageSizeWeb
+        : maxImageSizeDesktop;
 
     void Awake()
     {
@@ -43,6 +56,7 @@ public class MapBoard : MonoBehaviour
     void OnDestroy()
     {
         if (ownsImage) Destroy(image);
+        DropSource();
         Destroy(material);
     }
 
@@ -59,32 +73,28 @@ public class MapBoard : MonoBehaviour
 
     public void SetImage(Texture2D texture, string fileName, bool guess = true)
     {
-        ImageBytes = null;
+        ClearSource();
         Vector2Int size = new Vector2Int(texture.width, texture.height);
         SetImage(texture, fileName, guess, size, false, size);
     }
 
     public void SetPreview(Texture2D texture, Vector2Int fullSize)
     {
-        ImageBytes = null;
+        ClearSource();
         if (fullSize.x <= 0 || fullSize.y <= 0) fullSize = new Vector2Int(texture.width, texture.height);
         SetImage(texture, "", false, fullSize, false, fullSize);
-    }
-
-    public void ReplaceImage(Texture2D texture)
-    {
-        if (texture.width != pixelSize.x || texture.height != pixelSize.y)
-        {
-            SetImage(texture, "", false);
-            return;
-        }
-
-        UseTexture(texture, false);
     }
 
     public void ResetToDefault()
     {
         if (testImage != null) SetImage(testImage, testImage.name, guessOnStart);
+    }
+
+    public bool TryTakeSource(out Texture2D texture)
+    {
+        texture = source;
+        source = null;
+        return texture != null;
     }
 
     void SetImage(Texture2D texture, string fileName, bool guess, Vector2Int originalSize, bool owned, Vector2Int size)
@@ -94,7 +104,7 @@ public class MapBoard : MonoBehaviour
 
         if (guess)
         {
-            float scale = (float)image.width / originalSize.x;
+            float scale = (float)size.x / originalSize.x;
             pixelsPerCell = GuessPixelsPerCell(originalSize.x, originalSize.y, fileName) * scale;
         }
 
@@ -115,6 +125,20 @@ public class MapBoard : MonoBehaviour
         if (ownedPrevious && previous != null && previous != texture) Destroy(previous);
     }
 
+    void ClearSource()
+    {
+        ImageBytes = null;
+        PreviewBytes = null;
+        DropSource();
+    }
+
+    void DropSource()
+    {
+        if (source == null) return;
+        Destroy(source);
+        source = null;
+    }
+
     public bool LoadFromFile(string path)
     {
         if (!File.Exists(path)) return false;
@@ -123,11 +147,18 @@ public class MapBoard : MonoBehaviour
 
     public bool LoadFromBytes(byte[] bytes, string fileName)
     {
-        Texture2D texture = ImageLoader.LoadFromBytes(bytes, maxImageSize, false, out byte[] sendBytes, out Vector2Int originalSize);
-        if (texture == null) return false;
+        Texture2D full = ImageLoader.LoadForTiles(bytes, MaxImageSize, out byte[] saveBytes, out Vector2Int originalSize);
+        if (full == null) return false;
 
-        ImageBytes = sendBytes;
-        SetImage(texture, fileName, true, originalSize, true, new Vector2Int(texture.width, texture.height));
+        var size = new Vector2Int(full.width, full.height);
+        int previewSize = Mathf.Clamp(Mathf.Max(size.x, size.y) / previewDivisor, minPreviewSize, maxPreviewSize);
+        Texture2D preview = ImageLoader.Shrink(full, previewSize);
+
+        DropSource();
+        source = full;
+        ImageBytes = saveBytes;
+        PreviewBytes = ImageLoader.EncodeJpg(preview);
+        SetImage(preview, fileName, true, originalSize, true, size);
         return true;
     }
 
