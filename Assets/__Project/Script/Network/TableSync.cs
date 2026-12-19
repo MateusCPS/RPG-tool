@@ -8,10 +8,15 @@ public class TableSync : NetworkBehaviour
     [SerializeField] TableGrid grid;
     [SerializeField] MapBoard map;
     [SerializeField] ImageService images;
+    [SerializeField] int previewSize = 128;
 
     readonly NetworkVariable<TableState> state = new NetworkVariable<TableState>();
     string mapHash = "";
+    string previewHash = "";
+    Vector2Int mapSize;
     string appliedMapHash = "";
+    bool showingPreview;
+    bool showingFull;
 
     public override void OnNetworkSpawn()
     {
@@ -52,7 +57,19 @@ public class TableSync : NetworkBehaviour
 
     void OnMapChanged()
     {
-        mapHash = map.ImageBytes != null ? images.Register(map.ImageBytes) : "";
+        if (map.ImageBytes != null)
+        {
+            mapHash = images.Register(map.ImageBytes);
+            previewHash = images.Register(ImageLoader.EncodeThumbnail(map.Image, previewSize));
+            mapSize = new Vector2Int(map.Image.width, map.Image.height);
+        }
+        else
+        {
+            mapHash = "";
+            previewHash = "";
+            mapSize = Vector2Int.zero;
+        }
+
         Publish();
     }
 
@@ -65,10 +82,13 @@ public class TableSync : NetworkBehaviour
             PixelsPerCell = map.PixelsPerCell,
             OffsetX = map.OffsetPixels.x,
             OffsetY = map.OffsetPixels.y,
+            MapWidth = mapSize.x,
+            MapHeight = mapSize.y,
             CombatActive = tokens.CombatActive,
             Round = tokens.Round
         };
         table.MapHash.CopyFromTruncated(mapHash);
+        table.MapPreviewHash.CopyFromTruncated(previewHash);
         state.Value = table;
     }
 
@@ -83,9 +103,13 @@ public class TableSync : NetworkBehaviour
         if (hash != appliedMapHash)
         {
             appliedMapHash = hash;
+            showingPreview = false;
+            showingFull = false;
             if (hash.Length > 0)
             {
-                images.Get(hash, texture => OnMapImageReady(hash,texture));
+                string preview = table.MapPreviewHash.ToString();
+                if (preview.Length > 0) images.Get(preview, texture => OnMapPreviewReady(hash, texture));
+                images.Get(hash, texture => OnMapImageReady(hash, texture));
                 return;
             }
             map.ResetToDefault();
@@ -93,10 +117,25 @@ public class TableSync : NetworkBehaviour
         ApplySettings(table);
     }
 
+    void OnMapPreviewReady(string hash, Texture2D texture)
+    {
+        if (hash != appliedMapHash || showingFull || texture == null) return;
+
+        TableState table = state.Value;
+        map.SetPreview(texture, new Vector2Int(table.MapWidth, table.MapHeight));
+        showingPreview = true;
+        ApplySettings(table);
+    }
+
     void OnMapImageReady(string hash, Texture2D texture)
     {
         if (hash != appliedMapHash) return;
-        if (texture != null) map.SetImage(texture, "", false);
+        if (texture != null)
+        {
+            if (showingPreview) map.ReplaceImage(texture);
+            else map.SetImage(texture, "", false);
+            showingFull = true;
+        }
         ApplySettings(state.Value);
     }
 

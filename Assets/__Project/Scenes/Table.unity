@@ -12508,6 +12508,7 @@ MonoBehaviour:
   grid: {fileID: 1255209031}
   map: {fileID: 462454996}
   images: {fileID: 840124537}
+  previewSize: 128
 --- !u!114 &840124537
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12523,6 +12524,10 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   chunkSize: 8192
   retrySeconds: 3
+  chunksInFlight: 8
+  chunksInFlightWeb: 4
+  maxChunksPerRequest: 16
+  logTransfers: 1
 --- !u!114 &840124538
 MonoBehaviour:
   m_ObjectHideFlags: 0
