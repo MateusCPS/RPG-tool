@@ -21,6 +21,7 @@ public class MapBoard : MonoBehaviour
     MeshRenderer meshRenderer;
     Material material;
     Texture2D image;
+    Vector2Int pixelSize;
     bool ownsImage;
     bool started;
 
@@ -59,7 +60,26 @@ public class MapBoard : MonoBehaviour
     public void SetImage(Texture2D texture, string fileName, bool guess = true)
     {
         ImageBytes = null;
-        SetImage(texture, fileName, guess, new Vector2Int(texture.width, texture.height), false);
+        Vector2Int size = new Vector2Int(texture.width, texture.height);
+        SetImage(texture, fileName, guess, size, false, size);
+    }
+
+    public void SetPreview(Texture2D texture, Vector2Int fullSize)
+    {
+        ImageBytes = null;
+        if (fullSize.x <= 0 || fullSize.y <= 0) fullSize = new Vector2Int(texture.width, texture.height);
+        SetImage(texture, "", false, fullSize, false, fullSize);
+    }
+
+    public void ReplaceImage(Texture2D texture)
+    {
+        if (texture.width != pixelSize.x || texture.height != pixelSize.y)
+        {
+            SetImage(texture, "", false);
+            return;
+        }
+
+        UseTexture(texture, false);
     }
 
     public void ResetToDefault()
@@ -67,7 +87,22 @@ public class MapBoard : MonoBehaviour
         if (testImage != null) SetImage(testImage, testImage.name, guessOnStart);
     }
 
-    void SetImage(Texture2D texture, string fileName, bool guess, Vector2Int originalSize, bool owned)
+    void SetImage(Texture2D texture, string fileName, bool guess, Vector2Int originalSize, bool owned, Vector2Int size)
+    {
+        UseTexture(texture, owned);
+        pixelSize = size;
+
+        if (guess)
+        {
+            float scale = (float)image.width / originalSize.x;
+            pixelsPerCell = GuessPixelsPerCell(originalSize.x, originalSize.y, fileName) * scale;
+        }
+
+        Apply();
+        MapChanged?.Invoke();
+    }
+
+    void UseTexture(Texture2D texture, bool owned)
     {
         Texture2D previous = image;
         bool ownedPrevious = ownsImage;
@@ -78,15 +113,6 @@ public class MapBoard : MonoBehaviour
         material.mainTexture = image;
 
         if (ownedPrevious && previous != null && previous != texture) Destroy(previous);
-
-        if (guess)
-        {
-            float scale = (float)image.width / originalSize.x;
-            pixelsPerCell = GuessPixelsPerCell(originalSize.x, originalSize.y, fileName) * scale;
-        }
-
-        Apply();
-        MapChanged?.Invoke();
     }
 
     public bool LoadFromFile(string path)
@@ -101,7 +127,7 @@ public class MapBoard : MonoBehaviour
         if (texture == null) return false;
 
         ImageBytes = sendBytes;
-        SetImage(texture, fileName, true, originalSize, true);
+        SetImage(texture, fileName, true, originalSize, true, new Vector2Int(texture.width, texture.height));
         return true;
     }
 
@@ -120,7 +146,7 @@ public class MapBoard : MonoBehaviour
         float metersPerPixel = cellSize / pixelsPerCell;
 
         // Tamanho do mapa no mundo: cada pixel vale metersPerPixel metros.
-        SizeInMeters = new Vector2(image.width, image.height) * metersPerPixel;
+        SizeInMeters = new Vector2(pixelSize.x, pixelSize.y) * metersPerPixel;
 
         // O Quad deitado no chão, centralizado na origem do mundo.
         transform.rotation = Quaternion.Euler(90f, 0f, 0f);
