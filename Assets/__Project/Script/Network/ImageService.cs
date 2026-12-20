@@ -60,9 +60,11 @@ public class ImageService : NetworkBehaviour
         }
     }
 
+    public static string HashOf(byte[] bytes) => Hash128.Compute(bytes).ToString();
+
     public string Register(byte[] bytes)
     {
-        string hash = Hash128.Compute(bytes).ToString();
+        string hash = HashOf(bytes);
         served[hash] = bytes;
         return hash;
     }

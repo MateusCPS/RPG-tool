@@ -281,7 +281,7 @@ public class TableSaveService : MonoBehaviour
         mapRecord.ImageHash = "";
         if (map.ImageBytes != null)
         {
-            mapRecord.ImageHash = images.Register(map.ImageBytes);
+            mapRecord.ImageHash = ImageService.HashOf(map.ImageBytes);
             assets[mapRecord.ImageHash] = map.ImageBytes;
         }
         mapRecord.PixelsPerCell = map.PixelsPerCell;
