@@ -190,7 +190,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
         foreach (var token in tokens)
         {
-            token.Data.Position = rule.Snap(token.Data.Position, token.Data.size);
+            if (!IsClientOnly) token.Data.Position = rule.Snap(token.Data.Position, token.Data.size);
             token.Refresh();
             if (network.IsServer && token.Network.IsSpawned)
                 token.Network.Publish(TokenState.From(token.Data));

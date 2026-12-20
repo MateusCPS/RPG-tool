@@ -3222,6 +3222,60 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &176049101
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 176049103}
+  - component: {fileID: 176049102}
+  m_Layer: 0
+  m_Name: MapTiles
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &176049102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 176049101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ead3f2f1e96074d489ac8cc7f02ba917, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapTiles
+  map: {fileID: 462454996}
+  images: {fileID: 840124537}
+  cam: {fileID: 330585545}
+  tileSize: 1024
+  jpgQuality: 85
+  loadMargin: 1
+  keepMargin: 2
+  minScreenPixels: 0.5
+  height: 0.005
+  maxLoading: 4
+--- !u!4 &176049103
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 176049101}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &185132145
 GameObject:
   m_ObjectHideFlags: 0
@@ -7512,7 +7566,11 @@ MonoBehaviour:
   pixelsPerCell: 70
   offsetPixels: {x: 0, y: 0}
   cellSize: 1.5
-  maxImageSize: 2048
+  maxImageSizeDesktop: 8192
+  maxImageSizeWeb: 4096
+  previewDivisor: 16
+  minPreviewSize: 64
+  maxPreviewSize: 1024
 --- !u!23 &462454997
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -11945,6 +12003,56 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RectMask2D
   m_Padding: {x: -8, y: -5, z: -8, w: -5}
   m_Softness: {x: 0, y: 0}
+--- !u!1 &795939197
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 795939199}
+  - component: {fileID: 795939198}
+  m_Layer: 0
+  m_Name: TableBackground
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &795939198
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 795939197}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7129561bf1b27c64ea1848458a788fcb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TableBackground
+  map: {fileID: 462454996}
+  texture: {fileID: 2800000, guid: 6963c1063d7e552489c14b8373fc634d, type: 3}
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  repeatsAcrossMap: 4
+  marginFactor: 2
+  height: -0.01
+--- !u!4 &795939199
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 795939197}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!21 &811690292
 Material:
   serializedVersion: 8
@@ -12508,7 +12616,7 @@ MonoBehaviour:
   grid: {fileID: 1255209031}
   map: {fileID: 462454996}
   images: {fileID: 840124537}
-  previewSize: 128
+  tiles: {fileID: 176049102}
 --- !u!114 &840124537
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12527,7 +12635,8 @@ MonoBehaviour:
   chunksInFlight: 8
   chunksInFlightWeb: 4
   maxChunksPerRequest: 16
-  logTransfers: 1
+  logTransfers: 0
+  decodesPerFrame: 1
 --- !u!114 &840124538
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -35084,3 +35193,5 @@ SceneRoots:
   - {fileID: 48440493}
   - {fileID: 1649519714}
   - {fileID: 165763599}
+  - {fileID: 176049103}
+  - {fileID: 795939199}

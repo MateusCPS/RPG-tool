@@ -8,15 +8,16 @@ public class TableSync : NetworkBehaviour
     [SerializeField] TableGrid grid;
     [SerializeField] MapBoard map;
     [SerializeField] ImageService images;
-    [SerializeField] int previewSize = 128;
+    [SerializeField] MapTiles tiles;
 
     readonly NetworkVariable<TableState> state = new NetworkVariable<TableState>();
+    readonly NetworkVariable<MapTileSet> tileSet = new NetworkVariable<MapTileSet>();
     string mapHash = "";
     string previewHash = "";
     Vector2Int mapSize;
     string appliedMapHash = "";
-    bool showingPreview;
-    bool showingFull;
+    string previewShownFor;
+    string tilesAppliedFor;
 
     public override void OnNetworkSpawn()
     {
@@ -27,12 +28,17 @@ public class TableSync : NetworkBehaviour
             grid.VisibilityChanged += Publish;
             map.MapChanged += OnMapChanged;
             map.CalibrationChanged += Publish;
+            tiles.TilesReady += PublishTiles;
             OnMapChanged();
+            if (!tiles.IsCutting && tiles.Hashes != null) PublishTiles();
             return;
         }
 
         state.OnValueChanged += OnStateChanged;
+        tileSet.OnValueChanged += OnTileSetChanged;
         appliedMapHash = null;
+        previewShownFor = null;
+        tilesAppliedFor = null;
         Apply(state.Value);
     }
 
@@ -46,22 +52,27 @@ public class TableSync : NetworkBehaviour
             grid.VisibilityChanged -= Publish;
             map.MapChanged -= OnMapChanged;
             map.CalibrationChanged -= Publish;
+            tiles.TilesReady -= PublishTiles;
             return;
         }
 
         state.OnValueChanged -= OnStateChanged;
+        tileSet.OnValueChanged -= OnTileSetChanged;
         appliedMapHash = null;
+        previewShownFor = null;
+        tilesAppliedFor = null;
+        tiles.Clear();
         map.ResetToDefault();
         tokens.ApplyCombat(false, 0);
     }
 
     void OnMapChanged()
     {
-        if (map.ImageBytes != null)
+        if (map.ImageBytes != null && map.PreviewBytes != null)
         {
             mapHash = images.Register(map.ImageBytes);
-            previewHash = images.Register(ImageLoader.EncodeThumbnail(map.Image, previewSize));
-            mapSize = new Vector2Int(map.Image.width, map.Image.height);
+            previewHash = images.Register(map.PreviewBytes);
+            mapSize = map.PixelSize;
         }
         else
         {
@@ -70,6 +81,7 @@ public class TableSync : NetworkBehaviour
             mapSize = Vector2Int.zero;
         }
 
+        tileSet.Value = new MapTileSet();
         Publish();
     }
 
@@ -92,6 +104,21 @@ public class TableSync : NetworkBehaviour
         state.Value = table;
     }
 
+    void PublishTiles()
+    {
+        if (mapHash.Length == 0 || tiles.Layout == null || tiles.Hashes == null) return;
+
+        var set = new MapTileSet { TileSize = tiles.Layout.TileSize };
+        set.MapHash.CopyFromTruncated(mapHash);
+        if (set.Hashes.CopyFrom(string.Join(MapTileSet.Separator.ToString(), tiles.Hashes)) != CopyError.None)
+        {
+            Debug.LogError($"O mapa tem ladrilhos demais para enviar ({tiles.Hashes.Count}).");
+            return;
+        }
+
+        tileSet.Value = set;
+    }
+
     void OnStateChanged(TableState previous, TableState current)
     {
         Apply(current);
@@ -103,13 +130,13 @@ public class TableSync : NetworkBehaviour
         if (hash != appliedMapHash)
         {
             appliedMapHash = hash;
-            showingPreview = false;
-            showingFull = false;
-            if (hash.Length > 0)
+            previewShownFor = null;
+            tilesAppliedFor = null;
+            tiles.Clear();
+            string preview = table.MapPreviewHash.ToString();
+            if (preview.Length > 0)
             {
-                string preview = table.MapPreviewHash.ToString();
-                if (preview.Length > 0) images.Get(preview, texture => OnMapPreviewReady(hash, texture));
-                images.Get(hash, texture => OnMapImageReady(hash, texture));
+                images.Get(preview, texture => OnMapPreviewReady(hash, texture));
                 return;
             }
             map.ResetToDefault();
@@ -119,24 +146,31 @@ public class TableSync : NetworkBehaviour
 
     void OnMapPreviewReady(string hash, Texture2D texture)
     {
-        if (hash != appliedMapHash || showingFull || texture == null) return;
+        if (hash != appliedMapHash || texture == null) return;
 
         TableState table = state.Value;
         map.SetPreview(texture, new Vector2Int(table.MapWidth, table.MapHeight));
-        showingPreview = true;
+        previewShownFor = hash;
         ApplySettings(table);
+        TryApplyTiles();
     }
 
-    void OnMapImageReady(string hash, Texture2D texture)
+    void OnTileSetChanged(MapTileSet previous, MapTileSet current)
     {
-        if (hash != appliedMapHash) return;
-        if (texture != null)
-        {
-            if (showingPreview) map.ReplaceImage(texture);
-            else map.SetImage(texture, "", false);
-            showingFull = true;
-        }
-        ApplySettings(state.Value);
+        TryApplyTiles();
+    }
+
+    void TryApplyTiles()
+    {
+        MapTileSet set = tileSet.Value;
+        string forMap = set.MapHash.ToString();
+        if (forMap.Length == 0 || forMap != appliedMapHash) return;
+        if (previewShownFor != forMap || tilesAppliedFor == forMap) return;
+
+        TableState table = state.Value;
+        string[] hashes = set.Hashes.ToString().Split(MapTileSet.Separator);
+        tilesAppliedFor = forMap;
+        tiles.UseRemote(table.MapWidth, table.MapHeight, set.TileSize, hashes);
     }
 
     void ApplySettings(TableState table)
