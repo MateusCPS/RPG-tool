@@ -47,6 +47,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     public bool CombatActive => combatActive;
     public int Round => round;
     public bool IsDragging => dragged != null;
+    public bool TableInputEnabled { get; set; } = true;
     public TokenView Dragged => dragged;
     public TokenView Selected => selected;
     public Vector3 DragStart => dragStart;
@@ -339,7 +340,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         if (device == null || rule == null) return;
 
         // O clique na mesa (fora da interface) seleciona o token embaixo, ou limpa a seleção.
-        if (device.press.wasPressedThisFrame && pointer.HasPoint && !IsPointerOverUI())
+        if (TableInputEnabled && device.press.wasPressedThisFrame && pointer.HasPoint && !IsPointerOverUI())
             PressOnTable(pointer.WorldPoint);
 
         if (dragged == null) return;

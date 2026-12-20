@@ -1535,6 +1535,187 @@ public static class UIStyleTool
         Debug.Log("UIStyleTool: painel de música montado.");
     }
 
+    const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
+    const float FogSizeStep = 1.5f;
+
+    [MenuItem("Tools/Mesa Virtual/Montar névoa")]
+    static void SetupFog()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        Canvas canvas = canvasObject != null ? canvasObject.GetComponent<Canvas>() : null;
+        var tableSync = Object.FindAnyObjectByType<TableSync>(FindObjectsInactive.Include);
+        var map = Object.FindAnyObjectByType<MapBoard>(FindObjectsInactive.Include);
+        var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
+        var pointer = Object.FindAnyObjectByType<TablePointer>(FindObjectsInactive.Include);
+        var cameraController = Object.FindAnyObjectByType<TableCameraController>(FindObjectsInactive.Include);
+        var material = AssetDatabase.LoadAssetAtPath<Material>(FogMaterialPath);
+        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController ou HighLightMaterial não encontrados.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar névoa");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        GameObject fogObject = GameObject.Find("MapFog");
+        if (fogObject == null)
+        {
+            fogObject = new GameObject("MapFog");
+            Undo.RegisterCreatedObjectUndo(fogObject, "Criar MapFog");
+        }
+        var fog = GetOrAddComponent<MapFog>(fogObject);
+        var brush = GetOrAddComponent<FogBrush>(fogObject);
+        var overlay = GetOrAddComponent<FogPaintOverlay>(fogObject);
+        SetReference(fog, "map", map);
+        SetReference(brush, "fog", fog);
+        SetReference(brush, "pointer", pointer);
+        SetReference(brush, "tokens", tokens);
+        SetReference(brush, "cameraController", cameraController);
+        SetReference(brush, "cam", cameraController.GetComponent<Camera>());
+        SetReference(brush, "cursorTemplate", material);
+        SetReference(overlay, "fog", fog);
+        SetReference(overlay, "map", map);
+        SetReference(overlay, "brush", brush);
+        SetReference(overlay, "template", material);
+
+        var sync = GetOrAddComponent<FogSync>(tableSync.gameObject);
+        SetReference(sync, "fog", fog);
+
+        RectTransform fogRoot = FindOrCreateChild(root, "Fog", typeof(FogPanel));
+        StretchToCanvas(fogRoot);
+        var panel = fogRoot.GetComponent<FogPanel>();
+
+        RectTransform window = FindOrCreateChild(fogRoot, "FogWindow", typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        StylePanel(window);
+        PlaceInCorner(window, new Vector2(0f, 0f), new Vector2(16f, 16f), 280f);
+        var windowLayout = window.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(windowLayout, "Janela da névoa");
+        windowLayout.childControlWidth = true;
+        windowLayout.childControlHeight = true;
+        windowLayout.childForceExpandWidth = true;
+        windowLayout.childForceExpandHeight = false;
+        var fitter = window.GetComponent<ContentSizeFitter>();
+        Undo.RecordObject(fitter, "Janela da névoa");
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        Transform title = CreateText(window, "Title", "Névoa", 20, true);
+        Transform defaultButton = CreateButton(window, "DefaultButton", "Névoa do mapa: Aberta");
+        Transform paintButton = CreateButton(window, "PaintButton", "Pincel: Oculta");
+
+        RectTransform sizeRow = FindOrCreateChild(window, "SizeRow", typeof(HorizontalLayoutGroup));
+        var rowLayout = sizeRow.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(rowLayout, "Linha do tamanho");
+        rowLayout.spacing = 6f;
+        rowLayout.childAlignment = TextAnchor.MiddleCenter;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = false;
+        rowLayout.childForceExpandHeight = true;
+        SetPreferredHeight(sizeRow, 40);
+        Transform smaller = CreateButton(sizeRow, "SizeDown", "-");
+        Transform sizeLabel = CreateText(sizeRow, "SizeLabel", "Tamanho: 6 m", 18, false);
+        Transform bigger = CreateButton(sizeRow, "SizeUp", "+");
+        var sizeText = sizeLabel.GetComponent<TMP_Text>();
+        Undo.RecordObject(sizeText, "Tamanho");
+        sizeText.alignment = TextAlignmentOptions.Center;
+        FixedWidth(smaller, 44f);
+        FixedWidth(bigger, 44f);
+        var labelElement = sizeLabel.GetComponent<LayoutElement>();
+        if (labelElement == null) labelElement = Undo.AddComponent<LayoutElement>(sizeLabel.gameObject);
+        Undo.RecordObject(labelElement, "Tamanho");
+        labelElement.flexibleWidth = 1f;
+        MoveTo(smaller, sizeRow, 0);
+        MoveTo(sizeLabel, sizeRow, 1);
+        MoveTo(bigger, sizeRow, 2);
+
+        Transform clearButton = CreateButton(window, "ClearButton", "Limpar pintura");
+        StyleButton(clearButton, DamageNormal, DamageHighlighted, 40, 18, "Limpar pintura");
+        Transform hint = CreateText(window, "Hint", "Arraste no mapa para pintar. Câmera: botão do meio ou dois dedos.", 14, false);
+        SecondaryText(hint, true);
+
+        MoveTo(title, window, 0);
+        MoveTo(defaultButton, window, 1);
+        MoveTo(paintButton, window, 2);
+        MoveTo(sizeRow, window, 3);
+        MoveTo(clearButton, window, 4);
+        MoveTo(hint, window, 5);
+
+        WireClick(defaultButton, new UnityAction(panel.CycleDefault));
+        WireClick(paintButton, new UnityAction(panel.CyclePaint));
+        WireFloatClick(smaller, new UnityAction<float>(panel.ChangeSize), -FogSizeStep);
+        WireFloatClick(bigger, new UnityAction<float>(panel.ChangeSize), FogSizeStep);
+        WireClick(clearButton, new UnityAction(panel.ClearPaint));
+
+        SetReference(panel, "tokens", tokens);
+        SetReference(panel, "fog", fog);
+        SetReference(panel, "brush", brush);
+        SetReference(panel, "panel", window.gameObject);
+        SetReference(panel, "defaultLabel", defaultButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "paintLabel", paintButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "sizeLabel", sizeText);
+        SetReference(panel, "clearLabel", clearButton.GetComponentInChildren<TMP_Text>(true));
+
+        var windows = new List<PanelWindow>();
+        AddWindow(root, canvas, "FogWindow", "fog", false, windows);
+        foreach (PanelWindow added in windows)
+            AddToLayoutReset(added);
+
+        RectTransform toolbar = FindOrCreateToolbar(root);
+        RectTransform items = ToolbarItems(toolbar);
+        var tooltip = Object.FindAnyObjectByType<ToolbarTooltip>(FindObjectsInactive.Include);
+        Transform settingsButton = items.Find("SettingsButton");
+        int index = settingsButton != null ? settingsButton.GetSiblingIndex() + 1 : items.childCount;
+        ToolbarButton fogButton = IconButton(items, "FogButton", "cloud-fog", "Névoa", Window(root, "FogWindow"), tooltip, index);
+        WireClick(fogButton.transform, new UnityAction(panel.TogglePanel));
+        AddMasterOnly(toolbar, fogButton.gameObject);
+
+        RoundCorners(window);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log("UIStyleTool: névoa montada.");
+    }
+
+    static T GetOrAddComponent<T>(GameObject target) where T : Component
+    {
+        var component = target.GetComponent<T>();
+        return component != null ? component : Undo.AddComponent<T>(target);
+    }
+
+    static void WireFloatClick(Transform target, UnityAction<float> action, float value)
+    {
+        var click = target.GetComponent<Button>();
+        Undo.RecordObject(click, "Ação do botão");
+        while (click.onClick.GetPersistentEventCount() > 0)
+            UnityEventTools.RemovePersistentListener(click.onClick, 0);
+        UnityEventTools.AddFloatPersistentListener(click.onClick, action, value);
+    }
+
+    static void FixedWidth(Transform target, float width)
+    {
+        var element = target.GetComponent<LayoutElement>();
+        if (element == null) element = Undo.AddComponent<LayoutElement>(target.gameObject);
+        Undo.RecordObject(element, "Largura");
+        element.preferredWidth = width;
+        element.flexibleWidth = 0f;
+    }
+
+    static void AddToLayoutReset(PanelWindow window)
+    {
+        var reset = Object.FindAnyObjectByType<PanelLayoutReset>(FindObjectsInactive.Include);
+        if (reset == null) { Warn("PanelLayoutReset"); return; }
+
+        var serialized = new SerializedObject(reset);
+        SerializedProperty list = serialized.FindProperty("windows");
+        for (int i = 0; i < list.arraySize; i++)
+            if (list.GetArrayElementAtIndex(i).objectReferenceValue == window) return;
+        list.arraySize++;
+        list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = window;
+        serialized.ApplyModifiedProperties();
+    }
+
     const string MusicLibraryPath = "Assets/__Project/Audio/MusicLibrary.asset";
 
     static MusicLibrary FindOrCreateMusicLibrary()
