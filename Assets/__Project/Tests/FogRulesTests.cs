@@ -1,64 +1,109 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 
 public class FogRulesTests
 {
     readonly FogGrid grid = new FogGrid(1280, 640, 128);
 
-    FogMode[] Modes(FogMode defaultMode, params FogArea[] areas)
+    FogPaint[] Blank() => new FogPaint[grid.Count];
+
+    FogMode[] Resolve(FogPaint[] painted, FogMode defaultMode)
     {
         var modes = new FogMode[grid.Count];
-        FogRules.PaintModes(grid, defaultMode, new List<FogArea>(areas), modes);
+        FogRules.Resolve(painted, defaultMode, modes);
         return modes;
     }
 
-    FogMode At(FogMode[] modes, float x, float y) => modes[grid.CellAt(x, y)];
+    int Cell(float x, float y) => grid.CellAt(x, y);
 
     [Test]
-    public void PaintModes_NoAreas_AllDefault()
+    public void Resolve_NoPaint_AllDefault()
     {
-        FogMode[] modes = Modes(FogMode.Outline);
+        FogMode[] modes = Resolve(Blank(), FogMode.Outline);
 
-        Assert.AreEqual(FogMode.Outline, At(modes, 5f, 5f));
-        Assert.AreEqual(FogMode.Outline, At(modes, 1275f, 635f));
+        Assert.AreEqual(FogMode.Outline, modes[Cell(5f, 5f)]);
+        Assert.AreEqual(FogMode.Outline, modes[Cell(1275f, 635f)]);
     }
 
     [Test]
-    public void PaintModes_InsideArea_UsesAreaMode()
+    public void Resolve_PaintedCell_KeepsModeWhenDefaultChanges()
     {
-        FogMode[] modes = Modes(FogMode.Open, new FogArea(1, 100, 100, 200, 100, FogMode.Hidden));
+        FogPaint[] painted = Blank();
+        painted[Cell(100f, 100f)] = FogPaint.Open;
 
-        Assert.AreEqual(FogMode.Hidden, At(modes, 150f, 150f));
-        Assert.AreEqual(FogMode.Open, At(modes, 50f, 50f));
+        FogMode[] day = Resolve(painted, FogMode.Open);
+        FogMode[] night = Resolve(painted, FogMode.Outline);
+
+        Assert.AreEqual(FogMode.Open, night[Cell(100f, 100f)]);
+        Assert.AreEqual(FogMode.Outline, night[Cell(500f, 500f)]);
+        Assert.AreEqual(FogMode.Open, day[Cell(500f, 500f)]);
+    }
+
+    [TestCase(FogPaint.Open, FogMode.Open)]
+    [TestCase(FogPaint.Outline, FogMode.Outline)]
+    [TestCase(FogPaint.Hidden, FogMode.Hidden)]
+    public void Resolve_EachPaint_MapsToMode(FogPaint paint, FogMode expected)
+    {
+        FogPaint[] painted = Blank();
+        painted[0] = paint;
+
+        Assert.AreEqual(expected, Resolve(painted, FogMode.Open)[0]);
     }
 
     [Test]
-    public void PaintModes_SmallerAreaInsideBigger_SmallerWins()
+    public void PaintStroke_Dot_PaintsCircle()
     {
-        FogMode[] modes = Modes(FogMode.Open,
-            new FogArea(1, 400, 200, 100, 100, FogMode.Open),
-            new FogArea(2, 0, 0, 1280, 640, FogMode.Outline));
+        FogPaint[] painted = Blank();
 
-        Assert.AreEqual(FogMode.Open, At(modes, 450f, 250f));
-        Assert.AreEqual(FogMode.Outline, At(modes, 50f, 50f));
+        bool changed = FogRules.PaintStroke(grid, 640f, 320f, 640f, 320f, 30f, FogPaint.Hidden, painted);
+
+        Assert.IsTrue(changed);
+        Assert.AreEqual(FogPaint.Hidden, painted[Cell(640f, 320f)]);
+        Assert.AreEqual(FogPaint.Hidden, painted[Cell(665f, 320f)]);
+        Assert.AreEqual(FogPaint.Default, painted[Cell(680f, 320f)]);
     }
 
     [Test]
-    public void PaintModes_SameSize_LaterWins()
+    public void PaintStroke_FastLine_LeavesNoGaps()
     {
-        FogMode[] modes = Modes(FogMode.Open,
-            new FogArea(1, 100, 100, 100, 100, FogMode.Outline),
-            new FogArea(2, 100, 100, 100, 100, FogMode.Hidden));
+        FogPaint[] painted = Blank();
 
-        Assert.AreEqual(FogMode.Hidden, At(modes, 150f, 150f));
+        FogRules.PaintStroke(grid, 100f, 300f, 900f, 300f, 10f, FogPaint.Open, painted);
+
+        for (float x = 105f; x < 900f; x += 10f)
+            Assert.AreEqual(FogPaint.Open, painted[Cell(x, 305f)]);
+        Assert.AreEqual(FogPaint.Default, painted[Cell(500f, 335f)]);
     }
 
     [Test]
-    public void PaintModes_EmptyArea_IsIgnored()
+    public void PaintStroke_SamePaintTwice_ReportsNoChange()
     {
-        FogMode[] modes = Modes(FogMode.Open, new FogArea(1, 100, 100, 0, 50, FogMode.Hidden));
+        FogPaint[] painted = Blank();
+        FogRules.PaintStroke(grid, 200f, 200f, 200f, 200f, 25f, FogPaint.Outline, painted);
 
-        Assert.AreEqual(FogMode.Open, At(modes, 100f, 100f));
+        bool changed = FogRules.PaintStroke(grid, 200f, 200f, 200f, 200f, 25f, FogPaint.Outline, painted);
+
+        Assert.IsFalse(changed);
+    }
+
+    [Test]
+    public void PaintStroke_Eraser_BackToDefault()
+    {
+        FogPaint[] painted = Blank();
+        FogRules.PaintStroke(grid, 200f, 200f, 200f, 200f, 25f, FogPaint.Hidden, painted);
+
+        FogRules.PaintStroke(grid, 200f, 200f, 200f, 200f, 25f, FogPaint.Default, painted);
+
+        Assert.AreEqual(FogPaint.Default, painted[Cell(200f, 200f)]);
+    }
+
+    [Test]
+    public void PaintStroke_OutsideImage_ChangesNothing()
+    {
+        FogPaint[] painted = Blank();
+
+        bool changed = FogRules.PaintStroke(grid, -500f, -500f, -400f, -500f, 20f, FogPaint.Hidden, painted);
+
+        Assert.IsFalse(changed);
     }
 
     [Test]
@@ -68,10 +113,10 @@ public class FogRulesTests
 
         FogRules.AddVision(grid, 640f, 320f, 50f, visible);
 
-        Assert.IsTrue(visible[grid.CellAt(640f, 320f)]);
-        Assert.IsTrue(visible[grid.CellAt(675f, 320f)]);
-        Assert.IsFalse(visible[grid.CellAt(700f, 320f)]);
-        Assert.IsFalse(visible[grid.CellAt(680f, 360f)]);
+        Assert.IsTrue(visible[Cell(640f, 320f)]);
+        Assert.IsTrue(visible[Cell(675f, 320f)]);
+        Assert.IsFalse(visible[Cell(700f, 320f)]);
+        Assert.IsFalse(visible[Cell(680f, 360f)]);
     }
 
     [Test]
@@ -82,9 +127,9 @@ public class FogRulesTests
         FogRules.AddVision(grid, 100f, 100f, 30f, visible);
         FogRules.AddVision(grid, 1000f, 500f, 30f, visible);
 
-        Assert.IsTrue(visible[grid.CellAt(100f, 100f)]);
-        Assert.IsTrue(visible[grid.CellAt(1000f, 500f)]);
-        Assert.IsFalse(visible[grid.CellAt(550f, 300f)]);
+        Assert.IsTrue(visible[Cell(100f, 100f)]);
+        Assert.IsTrue(visible[Cell(1000f, 500f)]);
+        Assert.IsFalse(visible[Cell(550f, 300f)]);
     }
 
     [Test]
@@ -94,30 +139,29 @@ public class FogRulesTests
 
         FogRules.AddVision(grid, 640f, 320f, 0f, visible);
 
-        Assert.IsFalse(visible[grid.CellAt(640f, 320f)]);
+        Assert.IsFalse(visible[Cell(640f, 320f)]);
     }
 
     [Test]
     public void MarkExplored_SeenInOutline_StaysExplored()
     {
-        FogMode[] modes = Modes(FogMode.Outline);
+        FogMode[] modes = Resolve(Blank(), FogMode.Outline);
         var visible = new bool[grid.Count];
         var explored = new bool[grid.Count];
         FogRules.AddVision(grid, 640f, 320f, 40f, visible);
 
         bool changed = FogRules.MarkExplored(modes, visible, explored);
-        var nowVisible = new bool[grid.Count];
-        bool changedAgain = FogRules.MarkExplored(modes, nowVisible, explored);
+        bool changedAgain = FogRules.MarkExplored(modes, new bool[grid.Count], explored);
 
         Assert.IsTrue(changed);
         Assert.IsFalse(changedAgain);
-        Assert.IsTrue(explored[grid.CellAt(640f, 320f)]);
+        Assert.IsTrue(explored[Cell(640f, 320f)]);
     }
 
     [Test]
     public void MarkExplored_SeenInOpen_NotExplored()
     {
-        FogMode[] modes = Modes(FogMode.Open);
+        FogMode[] modes = Resolve(Blank(), FogMode.Open);
         var visible = new bool[grid.Count];
         var explored = new bool[grid.Count];
         FogRules.AddVision(grid, 640f, 320f, 40f, visible);
@@ -125,7 +169,7 @@ public class FogRulesTests
         bool changed = FogRules.MarkExplored(modes, visible, explored);
 
         Assert.IsFalse(changed);
-        Assert.IsFalse(explored[grid.CellAt(640f, 320f)]);
+        Assert.IsFalse(explored[Cell(640f, 320f)]);
     }
 
     [TestCase(false, false, FogMode.Open, false, true)]
@@ -143,15 +187,17 @@ public class FogRulesTests
     [Test]
     public void CanLoadTile_OnlyUnseenHidden_False()
     {
-        FogMode[] modes = Modes(FogMode.Hidden);
+        FogMode[] modes = Resolve(Blank(), FogMode.Hidden);
 
         Assert.IsFalse(FogRules.CanLoadTile(grid, 0, 0, 1024, 640, modes, new bool[grid.Count], new bool[grid.Count]));
     }
 
     [Test]
-    public void CanLoadTile_OneOpenCell_True()
+    public void CanLoadTile_OneOpenCell_OnlyThatTile()
     {
-        FogMode[] modes = Modes(FogMode.Hidden, new FogArea(1, 1000, 600, 10, 10, FogMode.Open));
+        FogPaint[] painted = Blank();
+        painted[Cell(1005f, 605f)] = FogPaint.Open;
+        FogMode[] modes = Resolve(painted, FogMode.Hidden);
 
         Assert.IsTrue(FogRules.CanLoadTile(grid, 0, 0, 1024, 640, modes, new bool[grid.Count], new bool[grid.Count]));
         Assert.IsFalse(FogRules.CanLoadTile(grid, 1024, 0, 256, 640, modes, new bool[grid.Count], new bool[grid.Count]));
@@ -160,7 +206,7 @@ public class FogRulesTests
     [Test]
     public void CanLoadTile_VisibleCell_True()
     {
-        FogMode[] modes = Modes(FogMode.Hidden);
+        FogMode[] modes = Resolve(Blank(), FogMode.Hidden);
         var visible = new bool[grid.Count];
         FogRules.AddVision(grid, 1100f, 300f, 20f, visible);
 
@@ -171,9 +217,9 @@ public class FogRulesTests
     [Test]
     public void CanLoadTile_ExploredCell_True()
     {
-        FogMode[] modes = Modes(FogMode.Hidden);
+        FogMode[] modes = Resolve(Blank(), FogMode.Hidden);
         var explored = new bool[grid.Count];
-        explored[grid.CellAt(500f, 500f)] = true;
+        explored[Cell(500f, 500f)] = true;
 
         Assert.IsTrue(FogRules.CanLoadTile(grid, 0, 0, 1024, 640, modes, new bool[grid.Count], explored));
     }
