@@ -4750,6 +4750,7 @@ GameObject:
   - component: {fileID: 252325464}
   - component: {fileID: 252325463}
   - component: {fileID: 252325462}
+  - component: {fileID: 252325465}
   m_Layer: 0
   m_Name: MapFog
   m_TagString: Untagged
@@ -4831,6 +4832,26 @@ MonoBehaviour:
   map: {fileID: 462454996}
   maxCells: 128
   logChanges: 0
+--- !u!114 &252325465
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 252325460}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e29b91d6177e4044d81b3f69c38db3a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TableAmbience
+  fog: {fileID: 252325464}
+  map: {fileID: 462454996}
+  shader: {fileID: 4800000, guid: bc864c41242fd064baaacd9c06b4ce8a, type: 3}
+  height: 0.015
+  marginFactor: 2
+  transitionSeconds: 2
+  dayTint: {r: 1, g: 0.97, b: 0.92, a: 1}
+  nightTint: {r: 0.4, g: 0.56, b: 0.6, a: 1}
 --- !u!1 &273473859
 GameObject:
   m_ObjectHideFlags: 0

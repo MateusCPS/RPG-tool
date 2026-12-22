@@ -1537,6 +1537,7 @@ public static class UIStyleTool
 
     const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
     const float FogSizeStep = 1.5f;
+    const string AmbienceShaderPath = "Assets/__Project/Art/Shaders/Ambience.shader";
 
     [MenuItem("Tools/Mesa Virtual/Montar visão")]
     static void SetupFog()
@@ -1549,9 +1550,10 @@ public static class UIStyleTool
         var pointer = Object.FindAnyObjectByType<TablePointer>(FindObjectsInactive.Include);
         var cameraController = Object.FindAnyObjectByType<TableCameraController>(FindObjectsInactive.Include);
         var material = AssetDatabase.LoadAssetAtPath<Material>(FogMaterialPath);
-        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null)
+        var ambienceShader = AssetDatabase.LoadAssetAtPath<Shader>(AmbienceShaderPath);
+        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null)
         {
-            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController ou HighLightMaterial não encontrados.");
+            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial ou Ambience.shader não encontrados.");
             return;
         }
 
@@ -1568,6 +1570,7 @@ public static class UIStyleTool
         var fog = GetOrAddComponent<MapFog>(fogObject);
         var brush = GetOrAddComponent<FogBrush>(fogObject);
         var overlay = GetOrAddComponent<FogPaintOverlay>(fogObject);
+        var ambience = GetOrAddComponent<TableAmbience>(fogObject);
         SetReference(fog, "map", map);
         SetReference(brush, "fog", fog);
         SetReference(brush, "pointer", pointer);
@@ -1579,6 +1582,9 @@ public static class UIStyleTool
         SetReference(overlay, "map", map);
         SetReference(overlay, "brush", brush);
         SetReference(overlay, "template", material);
+        SetReference(ambience, "fog", fog);
+        SetReference(ambience, "map", map);
+        SetReference(ambience, "shader", ambienceShader);
 
         var sync = GetOrAddComponent<FogSync>(tableSync.gameObject);
         SetReference(sync, "fog", fog);
