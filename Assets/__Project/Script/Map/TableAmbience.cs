@@ -19,7 +19,8 @@ public class TableAmbience : MonoBehaviour
     float night;
     float shownNight = -1f;
 
-    public float Night => night;
+    public float Blend => night * night * (3f - 2f * night);
+    public bool Active => surface.activeSelf;
 
     void Awake()
     {
@@ -59,8 +60,7 @@ public class TableAmbience : MonoBehaviour
 
         if (night == shownNight) return;
         shownNight = night;
-        float eased = night * night * (3f - 2f * night);
-        material.SetColor(TintId, Color.Lerp(dayTint, nightTint, eased));
+        material.SetColor(TintId, Color.Lerp(dayTint, nightTint, Blend));
     }
 
     void Fit()

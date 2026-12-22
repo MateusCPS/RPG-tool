@@ -1538,6 +1538,7 @@ public static class UIStyleTool
     const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
     const float FogSizeStep = 1.5f;
     const string AmbienceShaderPath = "Assets/__Project/Art/Shaders/Ambience.shader";
+    const string ParticleMaterialPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
 
     [MenuItem("Tools/Mesa Virtual/Montar visão")]
     static void SetupFog()
@@ -1551,9 +1552,10 @@ public static class UIStyleTool
         var cameraController = Object.FindAnyObjectByType<TableCameraController>(FindObjectsInactive.Include);
         var material = AssetDatabase.LoadAssetAtPath<Material>(FogMaterialPath);
         var ambienceShader = AssetDatabase.LoadAssetAtPath<Shader>(AmbienceShaderPath);
-        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null)
+        var particleMaterial = AssetDatabase.LoadAssetAtPath<Material>(ParticleMaterialPath);
+        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null || particleMaterial == null)
         {
-            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial ou Ambience.shader não encontrados.");
+            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial, Ambience.shader ou ParticlesUnlit não encontrados.");
             return;
         }
 
@@ -1571,6 +1573,7 @@ public static class UIStyleTool
         var brush = GetOrAddComponent<FogBrush>(fogObject);
         var overlay = GetOrAddComponent<FogPaintOverlay>(fogObject);
         var ambience = GetOrAddComponent<TableAmbience>(fogObject);
+        var particles = GetOrAddComponent<AmbienceParticles>(fogObject);
         SetReference(fog, "map", map);
         SetReference(brush, "fog", fog);
         SetReference(brush, "pointer", pointer);
@@ -1585,6 +1588,19 @@ public static class UIStyleTool
         SetReference(ambience, "fog", fog);
         SetReference(ambience, "map", map);
         SetReference(ambience, "shader", ambienceShader);
+        SetReference(particles, "ambience", ambience);
+        SetReference(particles, "cam", cameraController.GetComponent<Camera>());
+        SetReference(particles, "material", particleMaterial);
+
+        RectTransform vignetteRect = FindOrCreateChild(root, "NightVignette", typeof(Image), typeof(AmbienceVignette));
+        StretchToCanvas(vignetteRect);
+        MoveTo(vignetteRect, root, 0);
+        var vignetteImage = vignetteRect.GetComponent<Image>();
+        Undo.RecordObject(vignetteImage, "Borda da noite");
+        vignetteImage.raycastTarget = false;
+        var vignette = vignetteRect.GetComponent<AmbienceVignette>();
+        SetReference(vignette, "ambience", ambience);
+        SetReference(vignette, "image", vignetteImage);
 
         var sync = GetOrAddComponent<FogSync>(tableSync.gameObject);
         SetReference(sync, "fog", fog);
