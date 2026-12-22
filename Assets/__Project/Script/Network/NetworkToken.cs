@@ -12,25 +12,13 @@ public class NetworkToken : NetworkBehaviour
     public TokenView View => view;
     public TokenState State => state.Value;
 
-    public bool IsVisibleTo(ulong clientId)
+    public void SetVisibleTo(ulong clientId, bool visible)
     {
-        TableRole role = clientId == NetworkManager.ServerClientId ? TableRole.Master : TableRole.Player;
-        return PermissionRules.CanSeeToken(role, view.Data.hidden);
-    }
+        if (!IsServer || !IsSpawned || clientId == NetworkManager.ServerClientId) return;
 
-    public void ApplyVisibility()
-    {
-        if (!IsServer || !IsSpawned) return;
-
-        foreach(ulong clientId in NetworkManager.ConnectedClientsIds)
-        {
-            if (clientId == NetworkManager.ServerClientId) continue;
-
-            bool shouldSee = IsVisibleTo(clientId);
-            bool sees = NetworkObject.IsNetworkVisibleTo(clientId);
-            if (shouldSee && !sees) NetworkObject.NetworkShow(clientId);
-            else if (!shouldSee && sees) NetworkObject.NetworkHide(clientId);
-        }
+        bool sees = NetworkObject.IsNetworkVisibleTo(clientId);
+        if (visible && !sees) NetworkObject.NetworkShow(clientId);
+        else if (!visible && sees) NetworkObject.NetworkHide(clientId);
     }
 
     public event Action<NetworkToken> StateChanged;

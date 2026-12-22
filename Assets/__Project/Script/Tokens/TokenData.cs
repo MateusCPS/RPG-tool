@@ -14,6 +14,9 @@ public class TokenData
     public float movedThisRound;
     public bool hidden;
     public float facing;
+    public float visionNear = TokenVision.UseDefault;
+    public float visionAngle = TokenVision.UseDefault;
+    public float visionRange = TokenVision.UseDefault;
 
     public Vector3 Position
     {

@@ -8,6 +8,7 @@ public class TokenInfoPanel : MonoBehaviour
 {
     [SerializeField] TokenManager tokens;
     [SerializeField] PlayerRoster roster;
+    [SerializeField] MapFog fog;
     [SerializeField] GameObject panel;
     [SerializeField] TMP_Text nameText;
     [SerializeField] TMP_Text hpText;
@@ -18,12 +19,21 @@ public class TokenInfoPanel : MonoBehaviour
     [SerializeField] GameObject hideButton;
     [SerializeField] TMP_Text hideButtonLabel;
 
+    [SerializeField] TMP_Text visionText;
+    [SerializeField] GameObject visionControls;
+    [SerializeField] TMP_InputField nearField;
+    [SerializeField] TMP_InputField angleField;
+    [SerializeField] TMP_InputField rangeField;
+
     readonly List<string> ownerOptions = new List<string>();
     readonly List<string> optionLabels = new List<string>();
 
     void Awake()
     {
         amountField.contentType = TMP_InputField.ContentType.IntegerNumber;
+        nearField.contentType = TMP_InputField.ContentType.DecimalNumber;
+        angleField.contentType = TMP_InputField.ContentType.DecimalNumber;
+        rangeField.contentType = TMP_InputField.ContentType.DecimalNumber;
     }
 
     void OnEnable()
@@ -33,6 +43,9 @@ public class TokenInfoPanel : MonoBehaviour
         tokens.PermissionsChanged += Refresh;
         roster.Changed += Refresh;
         ownerDropdown.onValueChanged.AddListener(OnOwnerChose);
+        nearField.onEndEdit.AddListener(OnVisionEdited);
+        angleField.onEndEdit.AddListener(OnVisionEdited);
+        rangeField.onEndEdit.AddListener(OnVisionEdited);
         Refresh();
     }
 
@@ -43,6 +56,9 @@ public class TokenInfoPanel : MonoBehaviour
         tokens.PermissionsChanged -= Refresh;
         roster.Changed -= Refresh;
         ownerDropdown.onValueChanged.RemoveListener(OnOwnerChose);
+        nearField.onEndEdit.RemoveListener(OnVisionEdited);
+        angleField.onEndEdit.RemoveListener(OnVisionEdited);
+        rangeField.onEndEdit.RemoveListener(OnVisionEdited);
     }
 
     void OnTokenChanged(TokenView token)
@@ -72,6 +88,43 @@ public class TokenInfoPanel : MonoBehaviour
         hideButton.SetActive(tokens.CanManageTokens);
         hideButtonLabel.text = data.hidden ? "Revelar aos jogadores" : "Esconder dos jogadores";
         if (canAssign) RefreshOwnerOption(data.ownerId);
+        RefreshVision(data);
+    }
+
+    void RefreshVision(TokenData data)
+    {
+        TokenVision defaults = fog.DefaultVision;
+        TokenVision vision = TokenVision.Resolve(data.visionNear, data.visionAngle, data.visionRange, defaults);
+        visionText.text = $"Visão: {vision.Near:0.#} m em volta e cone de {vision.Angle:0.#}° até {vision.Range:0.#} m";
+
+        bool canEdit = tokens.CanManageTokens;
+        visionControls.SetActive(canEdit);
+        if (!canEdit) return;
+
+        ShowVisionValue(nearField, data.visionNear, defaults.Near);
+        ShowVisionValue(angleField, data.visionAngle, defaults.Angle);
+        ShowVisionValue(rangeField, data.visionRange, defaults.Range);
+    }
+
+    static void ShowVisionValue(TMP_InputField field, float own, float fallback)
+    {
+        if (field.placeholder is TMP_Text hint) hint.text = $"{fallback:0.#}";
+        if (field.isFocused) return;
+        field.SetTextWithoutNotify(own >= 0f ? $"{own:0.#}" : "");
+    }
+
+    void OnVisionEdited(string _)
+    {
+        TokenView token = tokens.Selected;
+        if (token == null) return;
+
+        if (TokenVision.TryParse(nearField.text, out float near)
+            && TokenVision.TryParse(angleField.text, out float angle)
+            && TokenVision.TryParse(rangeField.text, out float range))
+        {
+            tokens.SetVision(token, near, angle, range);
+        }
+        Refresh();
     }
 
     void RefreshOwnerOption(string currentOwner)

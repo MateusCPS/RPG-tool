@@ -1538,6 +1538,8 @@ public static class UIStyleTool
     const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
     const float FogSizeStep = 1.5f;
     const string AmbienceShaderPath = "Assets/__Project/Art/Shaders/Ambience.shader";
+    const string VisionShadeShaderPath = "Assets/__Project/Art/Shaders/VisionShade.shader";
+    const string TokenLightShaderPath = "Assets/__Project/Art/Shaders/TokenLight.shader";
     const string ParticleMaterialPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
 
     [MenuItem("Tools/Mesa Virtual/Montar visão")]
@@ -1553,9 +1555,19 @@ public static class UIStyleTool
         var material = AssetDatabase.LoadAssetAtPath<Material>(FogMaterialPath);
         var ambienceShader = AssetDatabase.LoadAssetAtPath<Shader>(AmbienceShaderPath);
         var particleMaterial = AssetDatabase.LoadAssetAtPath<Material>(ParticleMaterialPath);
+        var shadeShader = AssetDatabase.LoadAssetAtPath<Shader>(VisionShadeShaderPath);
+        var lightShader = AssetDatabase.LoadAssetAtPath<Shader>(TokenLightShaderPath);
+        var roster = Object.FindAnyObjectByType<PlayerRoster>(FindObjectsInactive.Include);
+        var session = Object.FindAnyObjectByType<SessionService>(FindObjectsInactive.Include);
+        var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
         if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null || particleMaterial == null)
         {
             Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial, Ambience.shader ou ParticlesUnlit não encontrados.");
+            return;
+        }
+        if (shadeShader == null || lightShader == null || roster == null || session == null || saves == null)
+        {
+            Debug.LogError("UIStyleTool: VisionShade.shader, TokenLight.shader, PlayerRoster, SessionService ou TableSaveService não encontrados.");
             return;
         }
 
@@ -1591,6 +1603,28 @@ public static class UIStyleTool
         SetReference(particles, "ambience", ambience);
         SetReference(particles, "cam", cameraController.GetComponent<Camera>());
         SetReference(particles, "material", particleMaterial);
+
+        var visibility = GetOrAddComponent<TokenVisibility>(fogObject);
+        var shade = GetOrAddComponent<VisionShade>(fogObject);
+        var lights = GetOrAddComponent<TokenLights>(fogObject);
+        SetReference(visibility, "tokens", tokens);
+        SetReference(visibility, "fog", fog);
+        SetReference(visibility, "map", map);
+        SetReference(visibility, "roster", roster);
+        SetReference(visibility, "network", ReferenceOf(tokens, "network"));
+        SetReference(shade, "fog", fog);
+        SetReference(shade, "map", map);
+        SetReference(shade, "tokens", tokens);
+        SetReference(shade, "session", session);
+        SetReference(shade, "ambience", ambience);
+        SetReference(shade, "shader", shadeShader);
+        SetReference(lights, "tokens", tokens);
+        SetReference(lights, "fog", fog);
+        SetReference(lights, "map", map);
+        SetReference(lights, "ambience", ambience);
+        SetReference(lights, "shader", lightShader);
+        SetReference(tokens, "visibility", visibility);
+        SetReference(saves, "fog", fog);
 
         RectTransform vignetteRect = FindOrCreateChild(root, "NightVignette", typeof(Image), typeof(AmbienceVignette));
         StretchToCanvas(vignetteRect);
@@ -1695,10 +1729,103 @@ public static class UIStyleTool
         AddMasterOnly(toolbar, fogButton.gameObject);
 
         RoundCorners(window);
+        BuildTokenVision(root, fog);
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: visão montada.");
+    }
+
+    static Object ReferenceOf(Object source, string field)
+    {
+        SerializedProperty property = new SerializedObject(source).FindProperty(field);
+        if (property == null) { Warn(field); return null; }
+        return property.objectReferenceValue;
+    }
+
+    static void BuildTokenVision(Transform root, MapFog fog)
+    {
+        Transform info = Find(root, "TokenInfoPanel");
+        var panel = root.GetComponentInChildren<TokenInfoPanel>(true);
+        if (info == null || panel == null)
+        {
+            Debug.LogWarning("UIStyleTool: TokenInfoPanel não encontrado; a visão do token ficou fora do painel.");
+            return;
+        }
+
+        Transform visionText = CreateText(info, "VisionText", "Visão: 3 m em volta e cone de 120° até 18 m", 18, false);
+        var visionLabel = visionText.GetComponent<TMP_Text>();
+        Undo.RecordObject(visionLabel, "Texto da visão");
+        visionLabel.textWrappingMode = TextWrappingModes.Normal;
+
+        RectTransform row = FindOrCreateChild(info, "VisionRow", typeof(HorizontalLayoutGroup));
+        var rowLayout = row.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(rowLayout, "Linha da visão");
+        rowLayout.spacing = 6f;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = true;
+        rowLayout.childForceExpandHeight = false;
+
+        TMP_InputField near = VisionColumn(row, "Near", "Perto (m)");
+        TMP_InputField angle = VisionColumn(row, "Angle", "Ângulo (°)");
+        TMP_InputField range = VisionColumn(row, "Range", "Alcance (m)");
+
+        Transform owner = info.Find("OwnerDropdown");
+        int index = owner != null ? owner.GetSiblingIndex() + 1 : 0;
+        MoveTo(visionText, info, index);
+        MoveTo(row, info, index + 1);
+
+        SetReference(panel, "fog", fog);
+        SetReference(panel, "visionText", visionLabel);
+        SetReference(panel, "visionControls", row.gameObject);
+        SetReference(panel, "nearField", near);
+        SetReference(panel, "angleField", angle);
+        SetReference(panel, "rangeField", range);
+
+        RoundCorners(info);
+    }
+
+    static TMP_InputField VisionColumn(Transform row, string name, string label)
+    {
+        RectTransform column = FindOrCreateChild(row, name, typeof(VerticalLayoutGroup), typeof(LayoutElement));
+        var layout = column.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(layout, "Coluna da visão");
+        layout.spacing = 2f;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        var element = column.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Coluna da visão");
+        element.preferredWidth = 0f;
+        element.flexibleWidth = 1f;
+
+        Transform caption = CreateText(column, "Label", label, 14, false);
+        SecondaryText(caption, false);
+        Transform field = CreateInput(column, "Input");
+        StyleDarkInput(field, "");
+        MoveTo(caption, column, 0);
+        MoveTo(field, column, 1);
+        return field.GetComponent<TMP_InputField>();
+    }
+
+    static Transform CreateInput(Transform parent, string name)
+    {
+        Transform field = parent.Find(name);
+        if (field != null) return field;
+
+        var resources = new TMP_DefaultControls.Resources
+        {
+            inputField = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd")
+        };
+        GameObject created = TMP_DefaultControls.CreateInputField(resources);
+        created.name = name;
+        Undo.RegisterCreatedObjectUndo(created, "Criar " + name);
+        foreach (Transform part in created.GetComponentsInChildren<Transform>(true))
+            part.gameObject.layer = parent.gameObject.layer;
+        created.transform.SetParent(parent, false);
+        return created.transform;
     }
 
     static void RenameChild(Transform parent, string oldName, string newName)

@@ -22,6 +22,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     [SerializeField] ImageService images;
     [SerializeField] PlayerRoster roster;
     [SerializeField] SessionService session;
+    [SerializeField] TokenVisibility visibility;
 
     readonly List<TokenView> tokens = new List<TokenView>();
     IMovementRule rule;
@@ -66,6 +67,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     public event Action PermissionsChanged;
     public event Action CombatChanged;
     public event Action<TokenView> TokenChanged;
+    public event Action TokenListChanged;
     public event Action<TokenView, MoveRejection> MoveRejected;
     public bool CanManageTokens => !IsClientOnly;
 
@@ -132,6 +134,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         TokenView view = Instantiate(tokenPrefab, transform);
         view.Init(data, image, grid.CellSize, ownsTexture);
         tokens.Add(view);
+        TokenListChanged?.Invoke();
         if (network.IsServer) SpawnOnNetwork(view);
         return view;
     }
@@ -200,6 +203,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             if (network.IsServer && token.Network.IsSpawned)
                 token.Network.Publish(TokenState.From(token.Data));
         }
+        TokenListChanged?.Invoke();
         ModeChanged?.Invoke();
     }
 
@@ -294,7 +298,24 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
         token.Data.hidden = hidden;
         token.Refresh();
-        if (token.Network.IsSpawned) token.Network.ApplyVisibility();
+        TokenChanged?.Invoke(token);
+    }
+
+    public void SetVision(TokenView token, float near, float angle, float range)
+    {
+        if (token == null || !CanManageTokens) return;
+
+        near = TokenVision.ClampDistance(near);
+        angle = TokenVision.ClampAngle(angle);
+        range = TokenVision.ClampDistance(range);
+
+        TokenData data = token.Data;
+        if (data.visionNear == near && data.visionAngle == angle && data.visionRange == range) return;
+
+        data.visionNear = near;
+        data.visionAngle = angle;
+        data.visionRange = range;
+        if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(data));
         TokenChanged?.Invoke(token);
     }
 
@@ -507,6 +528,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             dragged.Data.Position = snapped;
             dragged.Data.facing = facing;
             if (dragged.Network.IsSpawned) dragged.Network.Publish(TokenState.From(dragged.Data));
+            TokenChanged?.Invoke(dragged);
         }
 
         lastMoved = dragged;
@@ -529,6 +551,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     void Forget(TokenView token)
     {
         tokens.Remove(token);
+        TokenListChanged?.Invoke();
         token.Network.MoveRequested -= OnMoveRequested;
         token.Network.HpChangeRequested -= OnHpChangeRequested;
         token.Network.DragPreviewRequested -= OnDragPreviewRequested;
@@ -572,7 +595,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         view.Network.UndoMoveRequested += OnUndoMoveRequested;
         view.Network.FaceRequested += OnFaceRequested;
         view.Network.Publish(TokenState.From(view.Data));
-        view.Network.NetworkObject.CheckObjectVisibility = view.Network.IsVisibleTo;
+        view.Network.NetworkObject.CheckObjectVisibility = clientId => visibility.CanSee(view, clientId);
         if (!view.Network.IsSpawned) view.Network.NetworkObject.Spawn();
     }
 
@@ -672,6 +695,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             net.State.ApplyTo(data);
             view.Init(data, null, grid.CellSize);
             tokens.Add(view);
+            TokenListChanged?.Invoke();
             RequestImage(view);
             return;
         }

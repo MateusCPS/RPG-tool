@@ -7,6 +7,11 @@ public class MapFog : MonoBehaviour
     [SerializeField] int maxCells = 128;
     [SerializeField] bool logChanges;
 
+    [Header("Visão padrão dos tokens")]
+    [SerializeField] float defaultNear = 3f;
+    [SerializeField] float defaultAngle = 120f;
+    [SerializeField] float defaultRange = 18f;
+
     byte[] pendingPacked;
     bool strokeChanged;
 
@@ -14,6 +19,32 @@ public class MapFog : MonoBehaviour
     public FogGrid Grid { get; private set; }
     public CellPaint[] Painted { get; private set; }
     public int PackedLength => Grid == null ? 0 : FogPaintPacking.PackedLength(Grid.Count);
+    public TokenVision DefaultVision => new TokenVision(defaultNear, defaultAngle, defaultRange);
+
+    public TokenVision VisionOf(TokenData data) =>
+        TokenVision.Resolve(data.visionNear, data.visionAngle, data.visionRange, DefaultVision);
+
+    public bool Sees(TokenData viewer, float x, float z)
+    {
+        TokenVision vision = VisionOf(viewer);
+        if (Grid == null || !TryGetSpace(out MapSpace space))
+            return new VisionShape(viewer.x, viewer.z, viewer.facing, vision.Near, vision.Angle, vision.Range).Contains(x, z);
+
+        VisionShape shape = ShapeInPixels(viewer, vision, space);
+        float px = space.ToPixelX(x);
+        float py = space.ToPixelY(z);
+        return shape.Contains(px, py) && VisionRules.ClearLine(Grid, Painted, shape.X, shape.Y, px, py);
+    }
+
+    public void MarkSeen(TokenData viewer, byte[] mask)
+    {
+        if (Grid == null || mask == null || mask.Length != Grid.Count || !TryGetSpace(out MapSpace space)) return;
+        VisionRules.MarkVisible(Grid, Painted, ShapeInPixels(viewer, VisionOf(viewer), space), mask);
+    }
+
+    static VisionShape ShapeInPixels(TokenData viewer, TokenVision vision, MapSpace space) =>
+        new VisionShape(space.ToPixelX(viewer.x), space.ToPixelY(viewer.z), viewer.facing,
+            space.ToPixels(vision.Near), vision.Angle, space.ToPixels(vision.Range));
 
     public event Action Changed;
     public event Action Committed;
@@ -81,6 +112,38 @@ public class MapFog : MonoBehaviour
     {
         if (Painted == null) return;
         ClearPainted();
+        NotifyChanged();
+        Commit();
+    }
+
+    public byte[] CaptureWalls()
+    {
+        if (Painted == null) return null;
+
+        bool any = false;
+        foreach (CellPaint paint in Painted)
+        {
+            if (paint == CellPaint.None) continue;
+            any = true;
+            break;
+        }
+        if (!any) return null;
+
+        var packed = new byte[PackedLength];
+        return PackPainted(packed) ? packed : null;
+    }
+
+    public void LoadWalls(byte[] packed)
+    {
+        if (Painted == null) return;
+
+        if (packed != null && packed.Length == PackedLength) FogPaintPacking.Unpack(packed, Painted);
+        else
+        {
+            if (packed != null && packed.Length > 0) Debug.LogWarning("As paredes salvas não combinam com o tamanho deste mapa; ficaram de fora.");
+            ClearPainted();
+        }
+
         NotifyChanged();
         Commit();
     }
