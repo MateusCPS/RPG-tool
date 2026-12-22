@@ -10,10 +10,9 @@ public class MapFog : MonoBehaviour
     byte[] pendingPacked;
     bool strokeChanged;
 
-    public FogMode DefaultMode { get; private set; } = FogMode.Open;
+    public TimeOfDay TimeOfDay { get; private set; } = TimeOfDay.Day;
     public FogGrid Grid { get; private set; }
-    public FogPaint[] Painted { get; private set; }
-    public FogMode[] Modes { get; private set; }
+    public CellPaint[] Painted { get; private set; }
     public int PackedLength => Grid == null ? 0 : FogPaintPacking.PackedLength(Grid.Count);
 
     public event Action Changed;
@@ -23,7 +22,7 @@ public class MapFog : MonoBehaviour
     {
         map.MapChanged += OnMapChanged;
         Resize();
-        Resolve();
+        NotifyChanged();
     }
 
     void OnDisable()
@@ -37,7 +36,6 @@ public class MapFog : MonoBehaviour
         Resize();
         if (loadedHere)
         {
-            DefaultMode = FogMode.Open;
             ClearPainted();
             pendingPacked = null;
         }
@@ -46,19 +44,19 @@ public class MapFog : MonoBehaviour
             TryApplyPacked(pendingPacked);
         }
 
-        Resolve();
+        NotifyChanged();
         if (loadedHere) Commit();
     }
 
-    public void SetDefaultMode(FogMode mode)
+    public void SetTimeOfDay(TimeOfDay time)
     {
-        if (DefaultMode == mode) return;
-        DefaultMode = mode;
-        Resolve();
+        if (TimeOfDay == time) return;
+        TimeOfDay = time;
+        NotifyChanged();
         Commit();
     }
 
-    public void PaintStroke(Vector3 from, Vector3 to, float radiusMeters, FogPaint paint)
+    public void PaintStroke(Vector3 from, Vector3 to, float radiusMeters, CellPaint paint)
     {
         if (Grid == null || !TryGetSpace(out MapSpace space)) return;
 
@@ -69,7 +67,7 @@ public class MapFog : MonoBehaviour
         if (!changed) return;
 
         strokeChanged = true;
-        Resolve();
+        NotifyChanged();
     }
 
     public void EndStroke()
@@ -83,7 +81,7 @@ public class MapFog : MonoBehaviour
     {
         if (Painted == null) return;
         ClearPainted();
-        Resolve();
+        NotifyChanged();
         Commit();
     }
 
@@ -94,11 +92,11 @@ public class MapFog : MonoBehaviour
         return true;
     }
 
-    public void ApplyRemote(FogMode defaultMode, byte[] packed)
+    public void ApplyRemote(TimeOfDay time, byte[] packed)
     {
-        DefaultMode = defaultMode;
+        TimeOfDay = time;
         pendingPacked = TryApplyPacked(packed) ? null : packed;
-        Resolve();
+        NotifyChanged();
         if (logChanges) LogState();
     }
 
@@ -130,14 +128,12 @@ public class MapFog : MonoBehaviour
         {
             Grid = null;
             Painted = null;
-            Modes = null;
             return;
         }
         if (Grid != null && Grid.ImageWidth == size.x && Grid.ImageHeight == size.y) return;
 
         Grid = new FogGrid(size.x, size.y, maxCells);
-        Painted = new FogPaint[Grid.Count];
-        Modes = new FogMode[Grid.Count];
+        Painted = new CellPaint[Grid.Count];
     }
 
     void ClearPainted()
@@ -145,11 +141,7 @@ public class MapFog : MonoBehaviour
         if (Painted != null) Array.Clear(Painted, 0, Painted.Length);
     }
 
-    void Resolve()
-    {
-        if (Grid != null) FogRules.Resolve(Painted, DefaultMode, Modes);
-        Changed?.Invoke();
-    }
+    void NotifyChanged() => Changed?.Invoke();
 
     void Commit()
     {
@@ -159,19 +151,16 @@ public class MapFog : MonoBehaviour
 
     void LogState()
     {
-        if (Modes == null)
+        string time = TimeOfDay == TimeOfDay.Day ? "Dia" : "Noite";
+        if (Painted == null)
         {
-            Debug.Log("Névoa: sem mapa.");
+            Debug.Log($"Visão: hora {time}; sem mapa.");
             return;
         }
 
-        int open = 0, outline = 0, hidden = 0;
-        foreach (FogMode mode in Modes)
-        {
-            if (mode == FogMode.Open) open++;
-            else if (mode == FogMode.Outline) outline++;
-            else hidden++;
-        }
-        Debug.Log($"Névoa: padrão {DefaultMode}; células: {open} abertas, {outline} contorno, {hidden} ocultas.");
+        int walls = 0;
+        foreach (CellPaint paint in Painted)
+            if (paint == CellPaint.Wall) walls++;
+        Debug.Log($"Visão: hora {time}; {walls} células de parede.");
     }
 }

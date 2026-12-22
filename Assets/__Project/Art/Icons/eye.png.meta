@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 63bf85f721f87ad47919b41556714665
+guid: b3f0d475463583f44889539c6f51a314
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 4067419247654974896
-    second: cloud-fog_0
+      213: -112968808170193824
+    second: eye_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -139,7 +139,7 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: cloud-fog_0
+      name: eye_0
       rect:
         serializedVersion: 2
         x: 0
@@ -154,8 +154,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 0b5bf017140627830800000000000000
-      internalID: 4067419247654974896
+      spriteID: 06cf05ea777ae6ef0800000000000000
+      internalID: -112968808170193824
       vertices: []
       indices: 
       edges: []

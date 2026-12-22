@@ -26,7 +26,7 @@ public class FogBrush : MonoBehaviour
     Vector3 last;
 
     public bool Active { get; private set; }
-    public FogPaint Paint { get; set; } = FogPaint.Hidden;
+    public CellPaint Paint { get; set; } = CellPaint.Wall;
     public float SizeMeters { get; private set; }
 
     void Awake()

@@ -4789,13 +4789,7 @@ MonoBehaviour:
   brush: {fileID: 252325463}
   template: {fileID: 2100000, guid: c8af4dd5c637b8e40b8293ada47d9906, type: 2}
   height: 0.025
-  openColor:
-    serializedVersion: 2
-    rgba: 1349442650
-  outlineColor:
-    serializedVersion: 2
-    rgba: 1346160875
-  hiddenColor:
+  wallColor:
     serializedVersion: 2
     rgba: 1860925610
 --- !u!114 &252325463
@@ -9684,7 +9678,7 @@ GameObject:
   - component: {fileID: 606583741}
   - component: {fileID: 606583740}
   m_Layer: 5
-  m_Name: DefaultButton
+  m_Name: TimeButton
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -9776,7 +9770,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 1699497698}
         m_TargetAssemblyTypeName: FogPanel, Assembly-CSharp
-        m_MethodName: CycleDefault
+        m_MethodName: ToggleTime
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -14049,7 +14043,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 902a5e6336a86fe47acf8fda990055f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ToolbarButton
-  label: "N\xE9voa"
+  label: "Vis\xE3o e hora"
   panel: {fileID: 228316618}
   tooltip: {fileID: 1508381377}
   openColor: {r: 0.20392157, g: 0.4117647, b: 0.74509805, a: 1}
@@ -17152,7 +17146,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Pincel: Oculta'
+  m_text: 'Pincel: Parede'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -18266,7 +18260,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Arraste no mapa para pintar. C\xE2mera: bot\xE3o do meio ou dois dedos."
+  m_text: "Arraste no mapa para pintar paredes. C\xE2mera: bot\xE3o do meio ou dois
+    dedos."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -25075,7 +25070,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 1699497698}
         m_TargetAssemblyTypeName: FogPanel, Assembly-CSharp
-        m_MethodName: CyclePaint
+        m_MethodName: TogglePaint
         m_Mode: 0
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -26040,7 +26035,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "N\xE9voa do mapa: Aberta"
+  m_text: 'Hora: Dia'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -26680,7 +26675,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Limpar pintura
+  m_text: Limpar paredes
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -29723,7 +29718,7 @@ MonoBehaviour:
   brush: {fileID: 252325463}
   panel: {fileID: 228316615}
   confirmSeconds: 3
-  defaultLabel: {fileID: 1569639556}
+  timeLabel: {fileID: 1569639556}
   paintLabel: {fileID: 1106883536}
   sizeLabel: {fileID: 1436107944}
   clearLabel: {fileID: 1598579825}
@@ -35526,7 +35521,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "N\xE9voa"
+  m_text: "Vis\xE3o"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -36030,7 +36025,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 63bf85f721f87ad47919b41556714665, type: 3}
+  m_Sprite: {fileID: 21300000, guid: b3f0d475463583f44889539c6f51a314, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1

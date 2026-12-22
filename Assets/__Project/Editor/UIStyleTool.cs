@@ -1538,7 +1538,7 @@ public static class UIStyleTool
     const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
     const float FogSizeStep = 1.5f;
 
-    [MenuItem("Tools/Mesa Virtual/Montar névoa")]
+    [MenuItem("Tools/Mesa Virtual/Montar visão")]
     static void SetupFog()
     {
         GameObject canvasObject = GameObject.Find("Canvas");
@@ -1555,7 +1555,7 @@ public static class UIStyleTool
             return;
         }
 
-        Undo.SetCurrentGroupName("Montar névoa");
+        Undo.SetCurrentGroupName("Montar visão");
         int group = Undo.GetCurrentGroup();
         Transform root = canvasObject.transform;
 
@@ -1588,6 +1588,7 @@ public static class UIStyleTool
         var panel = fogRoot.GetComponent<FogPanel>();
 
         RectTransform window = FindOrCreateChild(fogRoot, "FogWindow", typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        RenameChild(window, "DefaultButton", "TimeButton");
         StylePanel(window);
         PlaceInCorner(window, new Vector2(0f, 0f), new Vector2(16f, 16f), 280f);
         var windowLayout = window.GetComponent<VerticalLayoutGroup>();
@@ -1600,9 +1601,9 @@ public static class UIStyleTool
         Undo.RecordObject(fitter, "Janela da névoa");
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        Transform title = CreateText(window, "Title", "Névoa", 20, true);
-        Transform defaultButton = CreateButton(window, "DefaultButton", "Névoa do mapa: Aberta");
-        Transform paintButton = CreateButton(window, "PaintButton", "Pincel: Oculta");
+        Transform title = CreateText(window, "Title", "Visão", 20, true);
+        Transform timeButton = CreateButton(window, "TimeButton", "Hora: Dia");
+        Transform paintButton = CreateButton(window, "PaintButton", "Pincel: Parede");
 
         RectTransform sizeRow = FindOrCreateChild(window, "SizeRow", typeof(HorizontalLayoutGroup));
         var rowLayout = sizeRow.GetComponent<HorizontalLayoutGroup>();
@@ -1630,20 +1631,20 @@ public static class UIStyleTool
         MoveTo(sizeLabel, sizeRow, 1);
         MoveTo(bigger, sizeRow, 2);
 
-        Transform clearButton = CreateButton(window, "ClearButton", "Limpar pintura");
-        StyleButton(clearButton, DamageNormal, DamageHighlighted, 40, 18, "Limpar pintura");
-        Transform hint = CreateText(window, "Hint", "Arraste no mapa para pintar. Câmera: botão do meio ou dois dedos.", 14, false);
+        Transform clearButton = CreateButton(window, "ClearButton", "Limpar paredes");
+        StyleButton(clearButton, DamageNormal, DamageHighlighted, 40, 18, "Limpar paredes");
+        Transform hint = CreateText(window, "Hint", "Arraste no mapa para pintar paredes. Câmera: botão do meio ou dois dedos.", 14, false);
         SecondaryText(hint, true);
 
         MoveTo(title, window, 0);
-        MoveTo(defaultButton, window, 1);
+        MoveTo(timeButton, window, 1);
         MoveTo(paintButton, window, 2);
         MoveTo(sizeRow, window, 3);
         MoveTo(clearButton, window, 4);
         MoveTo(hint, window, 5);
 
-        WireClick(defaultButton, new UnityAction(panel.CycleDefault));
-        WireClick(paintButton, new UnityAction(panel.CyclePaint));
+        WireClick(timeButton, new UnityAction(panel.ToggleTime));
+        WireClick(paintButton, new UnityAction(panel.TogglePaint));
         WireFloatClick(smaller, new UnityAction<float>(panel.ChangeSize), -FogSizeStep);
         WireFloatClick(bigger, new UnityAction<float>(panel.ChangeSize), FogSizeStep);
         WireClick(clearButton, new UnityAction(panel.ClearPaint));
@@ -1652,7 +1653,7 @@ public static class UIStyleTool
         SetReference(panel, "fog", fog);
         SetReference(panel, "brush", brush);
         SetReference(panel, "panel", window.gameObject);
-        SetReference(panel, "defaultLabel", defaultButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "timeLabel", timeButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(panel, "paintLabel", paintButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(panel, "sizeLabel", sizeText);
         SetReference(panel, "clearLabel", clearButton.GetComponentInChildren<TMP_Text>(true));
@@ -1667,7 +1668,7 @@ public static class UIStyleTool
         var tooltip = Object.FindAnyObjectByType<ToolbarTooltip>(FindObjectsInactive.Include);
         Transform settingsButton = items.Find("SettingsButton");
         int index = settingsButton != null ? settingsButton.GetSiblingIndex() + 1 : items.childCount;
-        ToolbarButton fogButton = IconButton(items, "FogButton", "cloud-fog", "Névoa", Window(root, "FogWindow"), tooltip, index);
+        ToolbarButton fogButton = IconButton(items, "FogButton", "eye", "Visão e hora", Window(root, "FogWindow"), tooltip, index);
         WireClick(fogButton.transform, new UnityAction(panel.TogglePanel));
         AddMasterOnly(toolbar, fogButton.gameObject);
 
@@ -1675,7 +1676,15 @@ public static class UIStyleTool
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
-        Debug.Log("UIStyleTool: névoa montada.");
+        Debug.Log("UIStyleTool: visão montada.");
+    }
+
+    static void RenameChild(Transform parent, string oldName, string newName)
+    {
+        Transform old = parent.Find(oldName);
+        if (old == null || parent.Find(newName) != null) return;
+        Undo.RecordObject(old.gameObject, "Renomear");
+        old.name = newName;
     }
 
     static T GetOrAddComponent<T>(GameObject target) where T : Component

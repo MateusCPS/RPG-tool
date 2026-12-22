@@ -30,7 +30,7 @@ public class FogSync : NetworkBehaviour
         }
 
         state.OnValueChanged -= OnStateChanged;
-        fog.ApplyRemote(FogMode.Open, Array.Empty<byte>());
+        fog.ApplyRemote(TimeOfDay.Day, Array.Empty<byte>());
     }
 
     void OnStateChanged(FogPaintState previous, FogPaintState current) => Apply(current);
@@ -38,13 +38,13 @@ public class FogSync : NetworkBehaviour
     void Apply(FogPaintState current)
     {
         if (current == null) return;
-        fog.ApplyRemote((FogMode)current.DefaultMode, current.Packed);
+        fog.ApplyRemote((TimeOfDay)current.Time, current.Packed);
     }
 
     void Publish()
     {
         var packed = new byte[fog.PackedLength];
         if (!fog.PackPainted(packed)) packed = Array.Empty<byte>();
-        state.Value = new FogPaintState { DefaultMode = (byte)fog.DefaultMode, Packed = packed };
+        state.Value = new FogPaintState { Time = (byte)fog.TimeOfDay, Packed = packed };
     }
 }

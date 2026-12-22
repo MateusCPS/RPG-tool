@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 
 public class FogPanel : MonoBehaviour
 {
@@ -11,7 +12,7 @@ public class FogPanel : MonoBehaviour
     [SerializeField] float confirmSeconds = 3f;
 
     [Header("Textos")]
-    [SerializeField] TMP_Text defaultLabel;
+    [SerializeField, FormerlySerializedAs("defaultLabel")] TMP_Text timeLabel;
     [SerializeField] TMP_Text paintLabel;
     [SerializeField] TMP_Text sizeLabel;
     [SerializeField] TMP_Text clearLabel;
@@ -62,20 +63,15 @@ public class FogPanel : MonoBehaviour
         SetOpen(!panel.activeSelf);
     }
 
-    public void CycleDefault()
+    public void ToggleTime()
     {
-        FogMode mode = fog.DefaultMode;
-        fog.SetDefaultMode(mode == FogMode.Open ? FogMode.Outline : mode == FogMode.Outline ? FogMode.Hidden : FogMode.Open);
+        fog.SetTimeOfDay(fog.TimeOfDay == TimeOfDay.Day ? TimeOfDay.Night : TimeOfDay.Day);
         Refresh();
     }
 
-    public void CyclePaint()
+    public void TogglePaint()
     {
-        FogPaint paint = brush.Paint;
-        brush.Paint = paint == FogPaint.Hidden ? FogPaint.Outline
-            : paint == FogPaint.Outline ? FogPaint.Open
-            : paint == FogPaint.Open ? FogPaint.Default
-            : FogPaint.Hidden;
+        brush.Paint = brush.Paint == CellPaint.Wall ? CellPaint.None : CellPaint.Wall;
         Refresh();
     }
 
@@ -109,15 +105,9 @@ public class FogPanel : MonoBehaviour
 
     void Refresh()
     {
-        defaultLabel.text = $"Névoa do mapa: {Name(fog.DefaultMode)}";
-        paintLabel.text = $"Pincel: {Name(brush.Paint)}";
+        timeLabel.text = fog.TimeOfDay == TimeOfDay.Day ? "Hora: Dia" : "Hora: Noite";
+        paintLabel.text = brush.Paint == CellPaint.Wall ? "Pincel: Parede" : "Pincel: Borracha";
         sizeLabel.text = $"Tamanho: {brush.SizeMeters:0.#} m";
-        clearLabel.text = confirmUntil < 0f ? "Limpar pintura" : "Confirmar?";
+        clearLabel.text = confirmUntil < 0f ? "Limpar paredes" : "Confirmar?";
     }
-
-    static string Name(FogMode mode) =>
-        mode == FogMode.Open ? "Aberta" : mode == FogMode.Outline ? "Contorno" : "Oculta";
-
-    static string Name(FogPaint paint) =>
-        paint == FogPaint.Open ? "Aberta" : paint == FogPaint.Outline ? "Contorno" : paint == FogPaint.Hidden ? "Oculta" : "Borracha";
 }

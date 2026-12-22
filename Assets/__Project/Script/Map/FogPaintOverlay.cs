@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Serialization;
 
 public class FogPaintOverlay : MonoBehaviour
 {
@@ -8,9 +9,7 @@ public class FogPaintOverlay : MonoBehaviour
     [SerializeField] FogBrush brush;
     [SerializeField] Material template;
     [SerializeField] float height = 0.025f;
-    [SerializeField] Color32 openColor = new Color32(90, 220, 110, 80);
-    [SerializeField] Color32 outlineColor = new Color32(235, 200, 60, 80);
-    [SerializeField] Color32 hiddenColor = new Color32(170, 120, 235, 110);
+    [SerializeField, FormerlySerializedAs("hiddenColor")] Color32 wallColor = new Color32(170, 120, 235, 110);
 
     GameObject surface;
     Material material;
@@ -20,7 +19,7 @@ public class FogPaintOverlay : MonoBehaviour
 
     void Awake()
     {
-        surface = new GameObject("Pintura da névoa");
+        surface = new GameObject("Pintura das paredes");
         surface.transform.SetParent(transform, false);
         surface.AddComponent<MeshFilter>().sharedMesh = map.GetComponent<MeshFilter>().sharedMesh;
 
@@ -83,16 +82,10 @@ public class FogPaintOverlay : MonoBehaviour
                 (float)grid.ImageHeight / (grid.Rows * grid.CellSize));
         }
 
-        FogPaint[] painted = fog.Painted;
+        CellPaint[] painted = fog.Painted;
         var clear = new Color32(0, 0, 0, 0);
         for (int i = 0; i < pixels.Length; i++)
-        {
-            FogPaint paint = painted[i];
-            pixels[i] = paint == FogPaint.Open ? openColor
-                : paint == FogPaint.Outline ? outlineColor
-                : paint == FogPaint.Hidden ? hiddenColor
-                : clear;
-        }
+            pixels[i] = painted[i] == CellPaint.Wall ? wallColor : clear;
         texture.SetPixels32(pixels);
         texture.Apply(false);
     }

@@ -11,12 +11,12 @@ public class FogPaintPackingTests
     }
 
     [Test]
-    public void PackThenUnpack_AllValues_RoundTrip()
+    public void PackThenUnpack_AllTwoBitValues_RoundTrip()
     {
-        var painted = new FogPaint[11];
-        for (int i = 0; i < painted.Length; i++) painted[i] = (FogPaint)(i % 4);
+        var painted = new CellPaint[11];
+        for (int i = 0; i < painted.Length; i++) painted[i] = (CellPaint)(i % 4);
         var packed = new byte[FogPaintPacking.PackedLength(painted.Length)];
-        var back = new FogPaint[painted.Length];
+        var back = new CellPaint[painted.Length];
 
         FogPaintPacking.Pack(painted, packed);
         FogPaintPacking.Unpack(packed, back);
@@ -27,19 +27,19 @@ public class FogPaintPackingTests
     [Test]
     public void Pack_ReusedBuffer_ClearsOldBits()
     {
-        var painted = new FogPaint[4];
+        var painted = new CellPaint[4];
         var packed = new byte[] { 255 };
-        var back = new FogPaint[4];
+        var back = new CellPaint[4];
 
         FogPaintPacking.Pack(painted, packed);
         FogPaintPacking.Unpack(packed, back);
 
-        Assert.AreEqual(FogPaint.Default, back[3]);
+        Assert.AreEqual(CellPaint.None, back[3]);
     }
 
     [Test]
     public void Unpack_WrongLength_Throws()
     {
-        Assert.Throws<ArgumentException>(() => FogPaintPacking.Unpack(new byte[2], new FogPaint[16]));
+        Assert.Throws<ArgumentException>(() => FogPaintPacking.Unpack(new byte[2], new CellPaint[16]));
     }
 }
