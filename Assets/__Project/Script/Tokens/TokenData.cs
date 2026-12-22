@@ -13,6 +13,7 @@ public class TokenData
     public string imageHash = "";
     public float movedThisRound;
     public bool hidden;
+    public float facing;
 
     public Vector3 Position
     {

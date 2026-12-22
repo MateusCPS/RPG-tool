@@ -39,6 +39,7 @@ public class NetworkToken : NetworkBehaviour
     public event Action<NetworkToken, Vector3, ulong> DragPreviewRequested;
     public event Action<NetworkToken, ulong> UndoMoveRequested;
     public event Action<NetworkToken, MoveRejection> MoveRejected;
+    public event Action<NetworkToken, float, ulong> FaceRequested;
 
     public override void OnNetworkSpawn()
     {
@@ -92,6 +93,14 @@ public class NetworkToken : NetworkBehaviour
     void RequestUndoMoveRpc(RpcParams rpcParams = default)
     {
         UndoMoveRequested?.Invoke(this, rpcParams.Receive.SenderClientId);
+    }
+
+    public void RequestFace(float degrees) => RequestFaceRpc(degrees);
+
+    [Rpc(SendTo.Server)]
+    void RequestFaceRpc(float degrees, RpcParams rpcParams = default)
+    {
+        FaceRequested?.Invoke(this, degrees, rpcParams.Receive.SenderClientId);
     }
 
     public void RequestHpChange(int delta)

@@ -31,6 +31,9 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     Vector3 dragStart;
     Vector3 lastSentDrag;
     float nextDragSend;
+    TokenView turning;
+    bool turningWithRight;
+    float turnFacing;
     bool combatActive;
     int round;
 
@@ -40,6 +43,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         public Vector3 From;
         public float Distance;
         public string MoverId;
+        public float FromFacing;
     }
 
     readonly List<MoveRecord> moveHistory = new List<MoveRecord>();
@@ -239,7 +243,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         if (!combatActive || distance <= 0f) return;
         token.Data.movedThisRound += distance;
-        moveHistory.Add(new MoveRecord { Token = token, From = from, Distance = distance, MoverId = moverId });
+        moveHistory.Add(new MoveRecord { Token = token, From = from, Distance = distance, MoverId = moverId, FromFacing = token.Data.facing });
     }
 
     bool CanTravel(ulong clientId, TokenData data, float distance) =>
@@ -339,9 +343,18 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         Pointer device = Pointer.current;
         if (device == null || rule == null) return;
 
+        if (turning != null)
+        {
+            UpdateTurn(device);
+            return;
+        }
+
         // O clique na mesa (fora da interface) seleciona o token embaixo, ou limpa a seleção.
         if (TableInputEnabled && device.press.wasPressedThisFrame && pointer.HasPoint && !IsPointerOverUI())
             PressOnTable(pointer.WorldPoint);
+
+        if (TableInputEnabled && dragged == null && turning == null && RightPressedThisFrame() && pointer.HasPoint && !IsPointerOverUI())
+            RightPressOnTable(pointer.WorldPoint);
 
         if (dragged == null) return;
 
@@ -350,6 +363,8 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             if (pointer.HasPoint)
             {
                 dragged.MoveVisual(pointer.WorldPoint + grabOffset);
+                Vector3 now = dragged.transform.position;
+                dragged.PreviewFacing(TokenFacing.Toward(dragStart.x, dragStart.z, now.x, now.z, dragged.Data.facing));
                 SendDragPreview();
             }
         }
@@ -366,9 +381,82 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     // Clicar num token seleciona e começa o arraste; clicar no vazio limpa a seleção.
     void PressOnTable(Vector3 point)
     {
+        if (selected != null && CanDragLocally(selected.Data) && selected.IsOnFacingHandle(point))
+        {
+            BeginTurn(selected, false);
+            return;
+        }
+
         TokenView found = FindTokenAt(point);
         Select(found);
         if (found != null && CanDragLocally(found.Data)) BeginDrag(found, point);
+    }
+
+    void RightPressOnTable(Vector3 point)
+    {
+        TokenView found = FindTokenAt(point);
+        if (found == null || !CanDragLocally(found.Data)) return;
+        Select(found);
+        BeginTurn(found, true);
+    }
+
+    static bool RightPressedThisFrame() => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+
+    void BeginTurn(TokenView token, bool withRight)
+    {
+        turning = token;
+        turningWithRight = withRight;
+        turnFacing = token.Data.facing;
+    }
+
+    void UpdateTurn(Pointer device)
+    {
+        bool held = turningWithRight ? Mouse.current != null && Mouse.current.rightButton.isPressed : device.press.isPressed;
+        if (!held)
+        {
+            EndTurn();
+            return;
+        }
+        if (!pointer.HasPoint) return;
+
+        Vector3 center = turning.Data.Position;
+        Vector3 point = pointer.WorldPoint;
+        turnFacing = TokenFacing.Toward(center.x, center.z, point.x, point.z, turnFacing);
+        turning.PreviewFacing(turnFacing);
+    }
+
+    void EndTurn()
+    {
+        TokenView token = turning;
+        turning = null;
+        bool changed = token.Data.facing != turnFacing;
+        token.Data.facing = turnFacing;
+        token.EndFacingPreview();
+        if (!changed) return;
+
+        if (IsClientOnly)
+        {
+            token.Network.RequestFace(turnFacing);
+            return;
+        }
+
+        if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
+        TokenChanged?.Invoke(token);
+    }
+
+    void OnFaceRequested(NetworkToken net, float degrees, ulong sender)
+    {
+        if (!CanMove(sender, net.View.Data))
+        {
+            net.RejectMove(sender, MoveRejection.NotAllowed);
+            return;
+        }
+
+        TokenView view = net.View;
+        view.Data.facing = TokenFacing.Normalize(degrees);
+        view.Refresh();
+        net.Publish(TokenState.From(view.Data));
+        TokenChanged?.Invoke(view);
     }
 
     // A tecla Delete apaga o token selecionado.
@@ -405,20 +493,24 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         Vector3 dropped = dragged.transform.position;
         Vector3 snapped = rule.Snap(dropped, dragged.Data.size);
+        float facing = TokenFacing.Toward(dragStart.x, dragStart.z, snapped.x, snapped.z, dragged.Data.facing);
 
         if (IsClientOnly)
         {
             dragged.Data.Position = snapped;
+            dragged.Data.facing = facing;
             dragged.Network.RequestMove(snapped);
         }
         else
         {
             AddMovement(dragged, dragged.Data.Position, rule.MeasureDistance(dragged.Data.Position, snapped), session.PlayerId);
             dragged.Data.Position = snapped;
+            dragged.Data.facing = facing;
             if (dragged.Network.IsSpawned) dragged.Network.Publish(TokenState.From(dragged.Data));
         }
 
         lastMoved = dragged;
+        dragged.EndFacingPreview();
         dragged.SetDragging(false);
         dragged = null;
     }
@@ -443,7 +535,9 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         token.Network.StateChanged -= OnTokenState;
         token.Network.UndoMoveRequested -= OnUndoMoveRequested;
         token.Network.MoveRejected -= OnMoveRejected;
+        token.Network.FaceRequested -= OnFaceRequested;
         if (selected == token) Select(null);
+        if (turning == token) turning = null;
         if (dragged == token) dragged = null;
         if (lastMoved == token) lastMoved = null;
         for (int i = moveHistory.Count - 1; i >= 0; i--)
@@ -476,6 +570,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         view.Network.HpChangeRequested += OnHpChangeRequested;
         view.Network.DragPreviewRequested += OnDragPreviewRequested;
         view.Network.UndoMoveRequested += OnUndoMoveRequested;
+        view.Network.FaceRequested += OnFaceRequested;
         view.Network.Publish(TokenState.From(view.Data));
         view.Network.NetworkObject.CheckObjectVisibility = view.Network.IsVisibleTo;
         if (!view.Network.IsSpawned) view.Network.NetworkObject.Spawn();
@@ -519,6 +614,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         }
 
         AddMovement(view, view.Data.Position, distance, PlayerIdOf(sender));
+        view.Data.facing = TokenFacing.Toward(view.Data.x, view.Data.z, snapped.x, snapped.z, view.Data.facing);
         view.Data.Position = snapped;
         view.EndRemoteDrag();
         net.Publish(TokenState.From(view.Data));
@@ -552,6 +648,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
         moveHistory.RemoveAt(index);
         token.Data.Position = record.From;
+        token.Data.facing = record.FromFacing;
         token.Data.movedThisRound = Mathf.Max(0f, token.Data.movedThisRound - record.Distance);
         token.Refresh();
         if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
@@ -626,6 +723,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         view.Network.HpChangeRequested -= OnHpChangeRequested;
         view.Network.DragPreviewRequested -= OnDragPreviewRequested;
         view.Network.UndoMoveRequested -= OnUndoMoveRequested;
+        view.Network.FaceRequested -= OnFaceRequested;
         view.EndRemoteDrag();
     }
 }
