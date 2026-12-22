@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 public class TokenRecord
 {
+    public const float UseTableVision = -1f;
+
     public string Id = Guid.NewGuid().ToString();
     public string Name = "Token";
     public float X;
@@ -15,4 +17,8 @@ public class TokenRecord
     public string OwnerName = "";
     public bool Hidden;
     public float MovedThisRound;
+    public float Facing;
+    public float VisionNear = UseTableVision;
+    public float VisionAngle = UseTableVision;
+    public float VisionRange = UseTableVision;
 }

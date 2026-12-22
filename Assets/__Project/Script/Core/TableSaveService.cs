@@ -11,6 +11,7 @@ public class TableSaveService : MonoBehaviour
     [SerializeField] TableGrid grid;
     [SerializeField] ImageService images;
     [SerializeField] PlayerRoster roster;
+    [SerializeField] MapFog fog;
     [SerializeField] float autosaveSeconds = 120f;
     [SerializeField] int tokenImageMaxSize = 512;
     [SerializeField] int thumbnailMaxSize = 256;
@@ -277,6 +278,7 @@ public class TableSaveService : MonoBehaviour
         current.GridVisible = grid.Visible;
         current.CombatActive = tokens.CombatActive;
         current.Round = tokens.Round;
+        current.TimeOfDay = (int)fog.TimeOfDay;
 
         mapRecord.ImageHash = "";
         if (map.ImageBytes != null)
@@ -288,6 +290,7 @@ public class TableSaveService : MonoBehaviour
         mapRecord.OffsetX = map.OffsetPixels.x;
         mapRecord.OffsetY = map.OffsetPixels.y;
         mapRecord.CellSize = grid.CellSize;
+        mapRecord.Walls = fog.CaptureWalls();
 
         mapRecord.Tokens.Clear();
         foreach (TokenView view in tokens.Tokens)
@@ -307,6 +310,10 @@ public class TableSaveService : MonoBehaviour
                 OwnerName = roster.OwnerNameOf(data.ownerId),
                 Hidden = data.hidden,
                 MovedThisRound = data.movedThisRound,
+                Facing = data.facing,
+                VisionNear = data.visionNear,
+                VisionAngle = data.visionAngle,
+                VisionRange = data.visionRange,
             });
 
             if (data.imageHash.Length > 0 && images.TryGetBytes(data.imageHash, out byte[] bytes))
@@ -339,6 +346,8 @@ public class TableSaveService : MonoBehaviour
         grid.SetVisible(table.GridVisible);
         tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
         tokens.ApplyCombat(table.CombatActive, table.Round);
+        fog.SetTimeOfDay(table.TimeOfDay == (int)TimeOfDay.Night ? TimeOfDay.Night : TimeOfDay.Day);
+        fog.LoadWalls(mapRecord?.Walls);
 
         if (mapRecord == null) return;
         foreach (TokenRecord record in mapRecord.Tokens) SpawnSaved(record, contents);
@@ -357,6 +366,10 @@ public class TableSaveService : MonoBehaviour
             hidden = record.Hidden,
             movedThisRound = record.MovedThisRound,
             ownerId = roster.OwnerIdForName(record.OwnerName),
+            facing = TokenFacing.Normalize(record.Facing),
+            visionNear = TokenVision.ClampDistance(record.VisionNear),
+            visionAngle = TokenVision.ClampAngle(record.VisionAngle),
+            visionRange = TokenVision.ClampDistance(record.VisionRange),
         };
         data.Position = new Vector3(record.X, 0f, record.Z);
 
