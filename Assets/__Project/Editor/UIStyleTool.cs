@@ -1536,7 +1536,6 @@ public static class UIStyleTool
     }
 
     const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
-    const float FogSizeStep = 1.5f;
     const string AmbienceShaderPath = "Assets/__Project/Art/Shaders/Ambience.shader";
     const string VisionShadeShaderPath = "Assets/__Project/Art/Shaders/VisionShade.shader";
     const string TokenLightShaderPath = "Assets/__Project/Art/Shaders/TokenLight.shader";
@@ -1560,14 +1559,15 @@ public static class UIStyleTool
         var roster = Object.FindAnyObjectByType<PlayerRoster>(FindObjectsInactive.Include);
         var session = Object.FindAnyObjectByType<SessionService>(FindObjectsInactive.Include);
         var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
+        var tableGrid = Object.FindAnyObjectByType<TableGrid>(FindObjectsInactive.Include);
         if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null || particleMaterial == null)
         {
             Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial, Ambience.shader ou ParticlesUnlit não encontrados.");
             return;
         }
-        if (shadeShader == null || lightShader == null || roster == null || session == null || saves == null)
+        if (shadeShader == null || lightShader == null || roster == null || session == null || saves == null || tableGrid == null)
         {
-            Debug.LogError("UIStyleTool: VisionShade.shader, TokenLight.shader, PlayerRoster, SessionService ou TableSaveService não encontrados.");
+            Debug.LogError("UIStyleTool: VisionShade.shader, TokenLight.shader, PlayerRoster, SessionService, TableSaveService ou TableGrid não encontrados.");
             return;
         }
 
@@ -1590,6 +1590,7 @@ public static class UIStyleTool
         SetReference(brush, "fog", fog);
         SetReference(brush, "pointer", pointer);
         SetReference(brush, "tokens", tokens);
+        SetReference(brush, "grid", tableGrid);
         SetReference(brush, "cameraController", cameraController);
         SetReference(brush, "cam", cameraController.GetComponent<Camera>());
         SetReference(brush, "cursorTemplate", material);
@@ -1659,7 +1660,26 @@ public static class UIStyleTool
 
         Transform title = CreateText(window, "Title", "Visão", 20, true);
         Transform timeButton = CreateButton(window, "TimeButton", "Hora: Dia");
-        Transform paintButton = CreateButton(window, "PaintButton", "Pincel: Parede");
+
+        RectTransform toolRow = ButtonRow(window, "ToolRow");
+        var toolLayout = toolRow.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(toolLayout, "Linha das formas");
+        toolLayout.spacing = 6f;
+        Image toolRectangle = ShapeButton(toolRow, "ToolRectangle", "square", 0);
+        Image toolCircle = ShapeButton(toolRow, "ToolCircle", "circle", 1);
+        Image toolPolygon = ShapeButton(toolRow, "ToolPolygon", "pentagon", 2);
+        Image toolLine = ShapeButton(toolRow, "ToolLine", "waypoints", 3);
+        Image toolFree = ShapeButton(toolRow, "ToolFree", "brush", 4);
+
+        RectTransform modeRow = ButtonRow(window, "ModeRow");
+        Transform oldPaint = window.Find("PaintButton");
+        if (oldPaint != null) MoveTo(oldPaint, modeRow, 0);
+        Transform paintButton = CreateButton(modeRow, "PaintButton", "Parede");
+        Transform fillButton = CreateButton(modeRow, "FillButton", "Cheio");
+        MoveTo(paintButton, modeRow, 0);
+        MoveTo(fillButton, modeRow, 1);
+
+        Transform snapButton = CreateButton(window, "SnapButton", "Encaixar na grade: Sim");
 
         RectTransform sizeRow = FindOrCreateChild(window, "SizeRow", typeof(HorizontalLayoutGroup));
         var rowLayout = sizeRow.GetComponent<HorizontalLayoutGroup>();
@@ -1687,22 +1707,41 @@ public static class UIStyleTool
         MoveTo(sizeLabel, sizeRow, 1);
         MoveTo(bigger, sizeRow, 2);
 
+        RectTransform actionRow = ButtonRow(window, "ActionRow");
+        Transform finishButton = CreateButton(actionRow, "FinishButton", "Concluir");
+        StyleButton(finishButton, AccentNormal, AccentHighlighted, 40, 18, "Concluir");
+        Transform undoButton = CreateButton(actionRow, "UndoButton", "Desfazer");
+        MoveTo(finishButton, actionRow, 0);
+        MoveTo(undoButton, actionRow, 1);
+
         Transform clearButton = CreateButton(window, "ClearButton", "Limpar paredes");
         StyleButton(clearButton, DamageNormal, DamageHighlighted, 40, 18, "Limpar paredes");
-        Transform hint = CreateText(window, "Hint", "Arraste no mapa para pintar paredes. Câmera: botão do meio ou dois dedos.", 14, false);
+        Transform hint = CreateText(window, "Hint", "Retângulo: arraste de um canto ao outro. Câmera: botão do meio ou dois dedos.", 14, false);
         SecondaryText(hint, true);
 
         MoveTo(title, window, 0);
         MoveTo(timeButton, window, 1);
-        MoveTo(paintButton, window, 2);
-        MoveTo(sizeRow, window, 3);
-        MoveTo(clearButton, window, 4);
-        MoveTo(hint, window, 5);
+        MoveTo(toolRow, window, 2);
+        MoveTo(modeRow, window, 3);
+        MoveTo(snapButton, window, 4);
+        MoveTo(sizeRow, window, 5);
+        MoveTo(actionRow, window, 6);
+        MoveTo(clearButton, window, 7);
+        MoveTo(hint, window, 8);
 
         WireClick(timeButton, new UnityAction(panel.ToggleTime));
+        WireIntClick(toolRectangle.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Rectangle);
+        WireIntClick(toolCircle.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Circle);
+        WireIntClick(toolPolygon.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Polygon);
+        WireIntClick(toolLine.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Line);
+        WireIntClick(toolFree.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Free);
         WireClick(paintButton, new UnityAction(panel.TogglePaint));
-        WireFloatClick(smaller, new UnityAction<float>(panel.ChangeSize), -FogSizeStep);
-        WireFloatClick(bigger, new UnityAction<float>(panel.ChangeSize), FogSizeStep);
+        WireClick(fillButton, new UnityAction(panel.ToggleFill));
+        WireClick(snapButton, new UnityAction(panel.ToggleSnap));
+        WireFloatClick(smaller, new UnityAction<float>(panel.ChangeSize), -1f);
+        WireFloatClick(bigger, new UnityAction<float>(panel.ChangeSize), 1f);
+        WireClick(finishButton, new UnityAction(panel.FinishShape));
+        WireClick(undoButton, new UnityAction(panel.UndoPaint));
         WireClick(clearButton, new UnityAction(panel.ClearPaint));
 
         SetReference(panel, "tokens", tokens);
@@ -1713,6 +1752,13 @@ public static class UIStyleTool
         SetReference(panel, "paintLabel", paintButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(panel, "sizeLabel", sizeText);
         SetReference(panel, "clearLabel", clearButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "fillLabel", fillButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "snapLabel", snapButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "hintLabel", hint.GetComponent<TMP_Text>());
+        SetReference(panel, "fillButton", fillButton.gameObject);
+        SetReference(panel, "sizeRow", sizeRow.gameObject);
+        SetReference(panel, "finishButton", finishButton.gameObject);
+        SetReferences(panel, "toolButtons", toolFree, toolRectangle, toolCircle, toolPolygon, toolLine);
 
         var windows = new List<PanelWindow>();
         AddWindow(root, canvas, "FogWindow", "fog", false, windows);
@@ -1734,6 +1780,51 @@ public static class UIStyleTool
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: visão montada.");
+    }
+
+    static Image ShapeButton(Transform row, string name, string icon, int index)
+    {
+        RectTransform rect = FindOrCreateChild(row, name, typeof(Image), typeof(Button), typeof(LayoutElement));
+        MoveTo(rect, row, index);
+
+        var button = rect.GetComponent<Button>();
+        Undo.RecordObject(button, "Botão de forma");
+        button.targetGraphic = rect.GetComponent<Image>();
+        StyleButton(rect, Color.white, new Color(0.85f, 0.85f, 0.85f, 1f), 44, 18, null);
+
+        var image = rect.GetComponent<Image>();
+        Undo.RecordObject(image, "Botão de forma");
+        image.color = ButtonNormal;
+
+        var element = rect.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Botão de forma");
+        element.flexibleWidth = 1f;
+
+        RectTransform iconRect = FindOrCreateChild(rect, "Icon", typeof(Image));
+        Undo.RecordObject(iconRect, "Ícone");
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
+        iconRect.anchoredPosition = Vector2.zero;
+        iconRect.sizeDelta = new Vector2(24f, 24f);
+        iconRect.localScale = Vector3.one;
+
+        var iconImage = iconRect.GetComponent<Image>();
+        Undo.RecordObject(iconImage, "Ícone");
+        iconImage.sprite = IconSprite(icon);
+        iconImage.color = TextColor;
+        iconImage.raycastTarget = false;
+        iconImage.preserveAspect = true;
+        return image;
+    }
+
+    static void SetReferences(Object target, string field, params Object[] values)
+    {
+        var serialized = new SerializedObject(target);
+        SerializedProperty property = serialized.FindProperty(field);
+        if (property == null) { Warn(field); return; }
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+            property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        serialized.ApplyModifiedProperties();
     }
 
     static Object ReferenceOf(Object source, string field)

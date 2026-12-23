@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class MapFog : MonoBehaviour
@@ -6,6 +7,7 @@ public class MapFog : MonoBehaviour
     [SerializeField] MapBoard map;
     [SerializeField] int maxCells = 128;
     [SerializeField] bool logChanges;
+    [SerializeField] int undoSteps = 20;
 
     [Header("Visão padrão dos tokens")]
     [SerializeField] float defaultNear = 3f;
@@ -14,12 +16,17 @@ public class MapFog : MonoBehaviour
 
     byte[] pendingPacked;
     bool strokeChanged;
+    byte[] strokeBefore;
+    readonly List<byte[]> undo = new List<byte[]>();
+    float[] shapeXs = new float[64];
+    float[] shapeYs = new float[64];
 
     public TimeOfDay TimeOfDay { get; private set; } = TimeOfDay.Day;
     public FogGrid Grid { get; private set; }
     public CellPaint[] Painted { get; private set; }
     public int PackedLength => Grid == null ? 0 : FogPaintPacking.PackedLength(Grid.Count);
     public TokenVision DefaultVision => new TokenVision(defaultNear, defaultAngle, defaultRange);
+    public bool CanUndo => undo.Count > 0;
 
     public TokenVision VisionOf(TokenData data) =>
         TokenVision.Resolve(data.visionNear, data.visionAngle, data.visionRange, DefaultVision);
@@ -69,6 +76,7 @@ public class MapFog : MonoBehaviour
         {
             ClearPainted();
             pendingPacked = null;
+            undo.Clear();
         }
         else if (pendingPacked != null)
         {
@@ -86,6 +94,8 @@ public class MapFog : MonoBehaviour
         NotifyChanged();
         Commit();
     }
+
+    public void BeginStroke() => strokeBefore = Snapshot();
 
     public void PaintStroke(Vector3 from, Vector3 to, float radiusMeters, CellPaint paint)
     {
@@ -105,29 +115,128 @@ public class MapFog : MonoBehaviour
     {
         if (!strokeChanged) return;
         strokeChanged = false;
+        Remember(strokeBefore);
+        strokeBefore = null;
         Commit();
     }
 
     public void ClearPaint()
     {
-        if (Painted == null) return;
+        if (Painted == null || !HasWalls()) return;
+        Remember(Snapshot());
         ClearPainted();
         NotifyChanged();
         Commit();
     }
 
-    public byte[] CaptureWalls()
+    public void PaintRectangle(Vector3 a, Vector3 b, bool filled, float widthMeters, CellPaint paint)
+    {
+        if (!TryGetEditSpace(out MapSpace space)) return;
+
+        byte[] before = Snapshot();
+        float x0 = space.ToPixelX(a.x);
+        float y0 = space.ToPixelY(a.z);
+        float x1 = space.ToPixelX(b.x);
+        float y1 = space.ToPixelY(b.z);
+        bool changed = filled
+            ? WallShapes.FillRectangle(Grid, x0, y0, x1, y1, paint, Painted)
+            : WallShapes.RectangleOutline(Grid, x0, y0, x1, y1, space.ToPixels(widthMeters * 0.5f), paint, Painted);
+        FinishEdit(changed, before);
+    }
+
+    public void PaintCircle(Vector3 center, float radiusMeters, bool filled, float widthMeters, CellPaint paint)
+    {
+        if (radiusMeters <= 0f || !TryGetEditSpace(out MapSpace space)) return;
+
+        byte[] before = Snapshot();
+        float x = space.ToPixelX(center.x);
+        float y = space.ToPixelY(center.z);
+        float radius = space.ToPixels(radiusMeters);
+        bool changed = filled
+            ? WallShapes.FillCircle(Grid, x, y, radius, paint, Painted)
+            : WallShapes.CircleOutline(Grid, x, y, radius, space.ToPixels(widthMeters * 0.5f), paint, Painted);
+        FinishEdit(changed, before);
+    }
+
+    public void PaintPath(Vector3[] points, int count, bool closed, bool filled, float widthMeters, CellPaint paint)
+    {
+        if (count < 1 || !TryGetEditSpace(out MapSpace space)) return;
+
+        if (shapeXs.Length < count)
+        {
+            shapeXs = new float[count];
+            shapeYs = new float[count];
+        }
+        for (int i = 0; i < count; i++)
+        {
+            shapeXs[i] = space.ToPixelX(points[i].x);
+            shapeYs[i] = space.ToPixelY(points[i].z);
+        }
+
+        byte[] before = Snapshot();
+        bool changed = filled && closed
+            ? WallShapes.FillPolygon(Grid, shapeXs, shapeYs, count, paint, Painted)
+            : WallShapes.Path(Grid, shapeXs, shapeYs, count, closed, space.ToPixels(widthMeters * 0.5f), paint, Painted);
+        FinishEdit(changed, before);
+    }
+
+    public bool UndoEdit()
+    {
+        if (Painted == null || undo.Count == 0) return false;
+
+        byte[] previous = undo[undo.Count - 1];
+        undo.RemoveAt(undo.Count - 1);
+        if (previous.Length != PackedLength)
+        {
+            undo.Clear();
+            return false;
+        }
+
+        FogPaintPacking.Unpack(previous, Painted);
+        NotifyChanged();
+        Commit();
+        return true;
+    }
+
+    bool TryGetEditSpace(out MapSpace space)
+    {
+        space = default;
+        return Grid != null && Painted != null && TryGetSpace(out space);
+    }
+
+    void FinishEdit(bool changed, byte[] before)
+    {
+        if (!changed) return;
+        Remember(before);
+        NotifyChanged();
+        Commit();
+    }
+
+    byte[] Snapshot()
     {
         if (Painted == null) return null;
+        var packed = new byte[PackedLength];
+        FogPaintPacking.Pack(Painted, packed);
+        return packed;
+    }
 
-        bool any = false;
+    void Remember(byte[] snapshot)
+    {
+        if (snapshot == null) return;
+        undo.Add(snapshot);
+        if (undo.Count > undoSteps) undo.RemoveAt(0);
+    }
+
+    bool HasWalls()
+    {
         foreach (CellPaint paint in Painted)
-        {
-            if (paint == CellPaint.None) continue;
-            any = true;
-            break;
-        }
-        if (!any) return null;
+            if (paint != CellPaint.None) return true;
+        return false;
+    }
+
+    public byte[] CaptureWalls()
+    {
+        if (Painted == null || !HasWalls()) return null;
 
         var packed = new byte[PackedLength];
         return PackPainted(packed) ? packed : null;
@@ -136,6 +245,7 @@ public class MapFog : MonoBehaviour
     public void LoadWalls(byte[] packed)
     {
         if (Painted == null) return;
+        undo.Clear();
 
         if (packed != null && packed.Length == PackedLength) FogPaintPacking.Unpack(packed, Painted);
         else

@@ -492,6 +492,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.zKey.wasPressedThisFrame || !keyboard.ctrlKey.isPressed || IsTyping()) return;
+        if (!TableInputEnabled) return;
         UndoLastMove();
     }
 
