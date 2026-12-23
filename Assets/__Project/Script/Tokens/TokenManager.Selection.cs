@@ -114,23 +114,31 @@ public partial class TokenManager
 
         if (device.press.isPressed)
         {
-            foreach (TokenView token in tokens)
-                token.SetSelected(token.Touches(boxStart, boxEnd) || selection.Contains(token));
+            PreviewBox(tokens);
+            PreviewBox(marks);
             return;
         }
 
         boxing = false;
-        bool changed = false;
-        foreach (TokenView token in tokens)
+        int before = selection.Count;
+        SelectBoxed(tokens);
+        SelectBoxed(marks);
+        if (selection.Count != before) SelectionChanged?.Invoke();
+    }
+
+    void PreviewBox(List<TokenView> list)
+    {
+        foreach (TokenView token in list)
+            token.SetSelected(token.Touches(boxStart, boxEnd) || selection.Contains(token));
+    }
+
+    void SelectBoxed(List<TokenView> list)
+    {
+        foreach (TokenView token in list)
         {
-            if (token.Touches(boxStart, boxEnd) && !selection.Contains(token))
-            {
-                selection.Add(token);
-                changed = true;
-            }
+            if (token.Touches(boxStart, boxEnd) && !selection.Contains(token)) selection.Add(token);
             token.SetSelected(selection.Contains(token));
         }
-        if (changed) SelectionChanged?.Invoke();
     }
 
     void CancelBox()
@@ -138,6 +146,7 @@ public partial class TokenManager
         if (!boxing) return;
         boxing = false;
         foreach (TokenView token in tokens) token.SetSelected(selection.Contains(token));
+        foreach (TokenView mark in marks) mark.SetSelected(selection.Contains(mark));
     }
 
     void BeginFollowers(TokenView leader)

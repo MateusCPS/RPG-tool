@@ -156,7 +156,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void Delete(TokenView token)
     {
-        if (token == null || token == dragged || followers.Contains(token) || IsClientOnly) return; // não apaga o token que está sendo arrastado
+        if (token == null || token.IsMark || token == dragged || followers.Contains(token) || IsClientOnly) return; // não apaga o token que está sendo arrastado
 
         if (token.Network.IsSpawned)
         {
@@ -197,6 +197,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         if (away == null) return;
 
+        ClearMarks();
         foreach (TokenView token in away.Tokens)
         {
             token.SetShown(true);
@@ -209,6 +210,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     public void ClearAway()
     {
         if (IsClientOnly || away == null) return;
+        ClearMarks();
         for (int i = away.Tokens.Count - 1; i >= 0; i--) Delete(away.Tokens[i]);
         away = null;
         TokenListChanged?.Invoke();
@@ -261,6 +263,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             if (network.IsServer && token.Network.IsSpawned)
                 token.Network.Publish(TokenState.From(token.Data));
         }
+        SnapMarks();
         TokenListChanged?.Invoke();
         ModeChanged?.Invoke();
     }
@@ -313,7 +316,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void ChangeHp(TokenView token, int delta)
     {
-        if (token == null || delta == 0) return;
+        if (token == null || token.IsMark || delta == 0) return;
 
         if (IsClientOnly)
         {
@@ -326,7 +329,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void SetOwner(TokenView token, string ownerId)
     {
-        if (token == null || !CanManageTokens) return;
+        if (token == null || token.IsMark || !CanManageTokens) return;
 
         token.Data.ownerId = ownerId ?? "";
         if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
@@ -352,7 +355,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void SetHidden(TokenView token, bool hidden)
     {
-        if (token == null || !CanManageTokens || token.Data.hidden == hidden) return;
+        if (token == null || token.IsMark || !CanManageTokens || token.Data.hidden == hidden) return;
 
         token.Data.hidden = hidden;
         token.Refresh();
@@ -361,7 +364,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void SetVision(TokenView token, float near, float angle, float range)
     {
-        if (token == null || !CanManageTokens) return;
+        if (token == null || token.IsMark || !CanManageTokens) return;
 
         near = TokenVision.ClampDistance(near);
         angle = TokenVision.ClampAngle(angle);
@@ -409,6 +412,8 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     TokenView FindTokenAt(Vector3 worldPoint)
     {
+        for (int i = marks.Count - 1; i >= 0; i--)
+            if (marks[i].Contains(worldPoint)) return marks[i];
         for (int i = tokens.Count - 1; i >= 0; i--)
             if (tokens[i].Contains(worldPoint)) return tokens[i];
         return null;
@@ -512,7 +517,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             return;
         }
 
-        if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
+        if (OnNetwork(token)) token.Network.Publish(TokenState.From(token.Data));
         TokenChanged?.Invoke(token);
     }
 
@@ -596,17 +601,17 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     void PlaceToken(TokenView token, Vector3 position)
     {
         Vector3 from = token.Data.Position;
-        AddMovement(token, from, rule.MeasureDistance(from, position), session.PlayerId);
+        if (!token.IsMark) AddMovement(token, from, rule.MeasureDistance(from, position), session.PlayerId);
         token.Data.facing = TokenFacing.Toward(from.x, from.z, position.x, position.z, token.Data.facing);
         token.Data.Position = position;
-        if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
+        if (OnNetwork(token)) token.Network.Publish(TokenState.From(token.Data));
         TokenChanged?.Invoke(token);
         lastMoved.Add(token);
     }
 
     void SendDragPreview()
     {
-        if (!dragged.Network.IsSpawned || Time.time < nextDragSend) return;
+        if (!OnNetwork(dragged) || Time.time < nextDragSend) return;
         Vector3 position = dragged.transform.position;
         if ((position - lastSentDrag).sqrMagnitude < 0.0001f) return;
 
@@ -614,7 +619,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         lastSentDrag = position;
         dragged.Network.SendDragPreview(position);
         foreach (TokenView token in followers)
-            if (token.Network.IsSpawned) token.Network.SendDragPreview(token.transform.position);
+            if (OnNetwork(token)) token.Network.SendDragPreview(token.transform.position);
     }
 
     void Forget(TokenView token)
@@ -628,6 +633,11 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         token.Network.UndoMoveRequested -= OnUndoMoveRequested;
         token.Network.MoveRejected -= OnMoveRejected;
         token.Network.FaceRequested -= OnFaceRequested;
+        LetGo(token);
+    }
+
+    void LetGo(TokenView token)
+    {
         if (selection.Remove(token)) SelectionChanged?.Invoke();
         if (turning == token) turning = null;
         if (dragged == token)
@@ -656,6 +666,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             Forget(view);
             Destroy(view.gameObject);
         }
+        ClearMarks();
         away = null;
     }
 

@@ -31,8 +31,14 @@ public class TokenView : MonoBehaviour
     [SerializeField] float handleRadius = 0.25f;
 
 
+    [Header("Marca de chegada")]
+    [SerializeField, Range(0.1f, 1f)] float markAlpha = 0.5f;
+    [SerializeField] float markLift = 0.005f;
+
     public TokenData Data { get; private set; }
     public NetworkToken Network => network;
+    public Texture2D Image => texture;
+    public bool IsMark { get; private set; }
 
     float cellSize = 1.5f;
     bool dragging;
@@ -77,6 +83,24 @@ public class TokenView : MonoBehaviour
         gameObject.name = $"Token - {data.displayName}";
         Refresh();
         transform.position = target;
+    }
+
+    public void InitAsMark(TokenData data, Texture2D sharedTexture, float newCellSize)
+    {
+        IsMark = true;
+        if (status != null) status.ShowAsMark();
+        Init(data, sharedTexture, newCellSize);
+
+        imageMaterial.color = Faded(imageMaterial.color);
+        facingMaterial.color = Faded(facingMaterial.color);
+        initialLabel.color = Faded(initialLabel.color);
+        gameObject.name = $"Marca - {data.displayName}";
+    }
+
+    Color Faded(Color color)
+    {
+        color.a *= markAlpha;
+        return color;
     }
 
     public void SetImage(Texture2D newTexture)
@@ -169,7 +193,7 @@ public class TokenView : MonoBehaviour
         }
 
         if (!dragging && !remoteDragging)
-            target = new Vector3(Data.x, restHeight, Data.z);
+            target = new Vector3(Data.x, IsMark ? restHeight + markLift : restHeight, Data.z);
 
         if(initialLabel.gameObject.activeSelf)
         {

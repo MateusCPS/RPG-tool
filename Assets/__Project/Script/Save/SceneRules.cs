@@ -48,28 +48,74 @@ public static class SceneRules
 
     public static void MoveGroup(MapRecord from, MapRecord to, Predicate<TokenRecord> travels)
     {
-        var group = new List<TokenRecord>();
-        int largest = 1;
-        foreach (TokenRecord token in from.Tokens)
-        {
-            if (travels(token))
-            {
-                group.Add(token);
-                largest = Math.Max(largest, token.Size);
-            }
-            else token.MovedThisRound = 0f;
-        }
+        GiveSpots(from, to, travels);
 
-        int arrivals = 0;
+        List<TokenRecord> group = from.Tokens.FindAll(travels);
+        from.Tokens.RemoveAll(travels);
+        foreach (TokenRecord token in from.Tokens) token.MovedThisRound = 0f;
+
         foreach (TokenRecord token in group)
         {
-            from.Tokens.Remove(token);
-            Remember(from, token);
-
-            if (!TryTakeSpot(to, token)) ArrivalPoint(arrivals++, to.CellSize, largest, out token.X, out token.Z);
+            SetSpot(from, token.Id, token.X, token.Z, token.Facing);
+            TakeSpot(to, token);
             to.Tokens.Add(token);
         }
     }
+
+    public static void GiveSpots(MapRecord from, MapRecord to, Predicate<TokenRecord> travels)
+    {
+        List<TokenRecord> group = from.Tokens.FindAll(travels);
+        int largest = 1;
+        foreach (TokenRecord token in group) largest = Math.Max(largest, token.Size);
+
+        var taken = new List<TokenRecord>(to.Tokens);
+        var waiting = new List<TokenRecord>();
+        foreach (TokenRecord token in group)
+        {
+            TokenSpot spot = FindSpot(to, token.Id);
+            if (spot == null)
+            {
+                waiting.Add(token);
+                continue;
+            }
+            if (spot.Facing < 0f) spot.Facing = token.Facing;
+            taken.Add(new TokenRecord { X = spot.X, Z = spot.Z, Size = token.Size });
+        }
+
+        int next = 0;
+        foreach (TokenRecord token in waiting)
+        {
+            float x, z;
+            do ArrivalPoint(next++, to.CellSize, largest, out x, out z);
+            while (IsTaken(taken, x, z, token.Size, to.CellSize));
+            SetSpot(to, token.Id, x, z, token.Facing);
+        }
+    }
+
+    public static void SetSpot(MapRecord scene, string id, float x, float z, float facing)
+    {
+        TokenSpot spot = FindSpot(scene, id);
+        if (spot == null)
+        {
+            spot = new TokenSpot { Id = id };
+            scene.Spots.Add(spot);
+        }
+        spot.X = x;
+        spot.Z = z;
+        spot.Facing = facing;
+    }
+
+    static bool IsTaken(List<TokenRecord> taken, float x, float z, int size, float cellSize)
+    {
+        foreach (TokenRecord token in taken)
+        {
+            float reach = ((token.Size + size) * 0.5f + 0.5f) * cellSize;
+            if (Math.Abs(token.X - x) < reach && Math.Abs(token.Z - z) < reach) return true;
+        }
+        return false;
+    }
+
+    static TokenSpot FindSpot(MapRecord scene, string id) => scene.Spots.Find(spot => spot.Id == id);
 
     public static void ArrivalPoint(int index, float cellSize, int largestSize, out float x, out float z)
     {
@@ -111,20 +157,12 @@ public static class SceneRules
         if (!string.IsNullOrEmpty(hash) && all.TryGetValue(hash, out byte[] bytes)) used[hash] = bytes;
     }
 
-    static void Remember(MapRecord scene, TokenRecord token)
+    static void TakeSpot(MapRecord scene, TokenRecord token)
     {
-        scene.Spots.RemoveAll(spot => spot.Id == token.Id);
-        scene.Spots.Add(new TokenSpot { Id = token.Id, X = token.X, Z = token.Z });
-    }
-
-    static bool TryTakeSpot(MapRecord scene, TokenRecord token)
-    {
-        int index = scene.Spots.FindIndex(spot => spot.Id == token.Id);
-        if (index < 0) return false;
-
-        token.X = scene.Spots[index].X;
-        token.Z = scene.Spots[index].Z;
-        scene.Spots.RemoveAt(index);
-        return true;
+        TokenSpot spot = FindSpot(scene, token.Id);
+        token.X = spot.X;
+        token.Z = spot.Z;
+        token.Facing = spot.Facing;
+        scene.Spots.Remove(spot);
     }
 }

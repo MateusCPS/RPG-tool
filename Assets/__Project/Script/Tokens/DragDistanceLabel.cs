@@ -26,7 +26,7 @@ public class DragDistanceLabel : MonoBehaviour
 
     void LateUpdate()
     {
-        if (tokens == null || !tokens.IsDragging)
+        if (tokens == null || !tokens.IsDragging || tokens.Dragged.IsMark)
         {
             if (label.gameObject.activeSelf) label.gameObject.SetActive(false);
             shownDistance = -1;

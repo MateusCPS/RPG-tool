@@ -18,6 +18,7 @@ public class TokenStatusDisplay : MonoBehaviour
     [SerializeField] Color lowColor = new Color(0.90f, 0.25f, 0.25f);
 
     Material fillMaterial;
+    bool isMark;
 
     void Awake()
     {
@@ -31,12 +32,20 @@ public class TokenStatusDisplay : MonoBehaviour
         hpLabel.alignment = TextAlignmentOptions.Center;
     }
 
+    public void ShowAsMark()
+    {
+        isMark = true;
+        hpBar.gameObject.SetActive(false);
+        hpLabel.gameObject.SetActive(false);
+    }
+
     public void Refresh(TokenData data, float cellSize)
     {
         float size = data.size * cellSize;
         float half = size / 2f;
 
-        nameLabel.text = data.hidden ? $"{data.displayName} (escondido)" : data.displayName;
+        nameLabel.text = isMark ? $"{data.displayName} (chega aqui)"
+            : data.hidden ? $"{data.displayName} (escondido)" : data.displayName;
         nameLabel.transform.localPosition = new Vector3(0f, 0.02f, -(half + gap));
        
         float width = size * barWidth;

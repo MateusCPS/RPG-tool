@@ -91,7 +91,11 @@ public partial class TableSaveService
             tokens.BringGroupBack();
             map.SetPreparing(false);
         }
-        else SpawnTokens(to, 0);
+        else
+        {
+            SpawnTokens(to, 0);
+            MarkArrivals(group, to);
+        }
 
         ScenesChanged?.Invoke();
         Notice?.Invoke(to == group ? $"De volta ao grupo, em \"{to.Name}\"." : $"Preparando \"{to.Name}\". Só você está vendo.");
@@ -110,7 +114,7 @@ public partial class TableSaveService
         CaptureTokens(from, tokens.Away.Tokens);
 
         int alreadyThere = to.Tokens.Count;
-        SceneRules.MoveGroup(from, to, token => ownerIds.ContainsKey(token.Id));
+        SceneRules.MoveGroup(from, to, Travels);
         tokens.ClearAway();
         current.ActiveMapId = to.Id;
         map.SetPreparing(false);
@@ -118,6 +122,15 @@ public partial class TableSaveService
 
         ScenesChanged?.Invoke();
         Notice?.Invoke($"Grupo levado para \"{to.Name}\".");
+    }
+
+    bool Travels(TokenRecord token) => ownerIds.ContainsKey(token.Id);
+
+    void MarkArrivals(MapRecord group, MapRecord scene)
+    {
+        CaptureTokens(group, tokens.Away.Tokens);
+        SceneRules.GiveSpots(group, scene, Travels);
+        tokens.ShowMarks(scene.Spots);
     }
 
     void Capture()
@@ -143,6 +156,8 @@ public partial class TableSaveService
         scene.CellSize = grid.CellSize;
         scene.Walls = fog.CaptureWalls();
         CaptureTokens(scene, tokens.Tokens);
+        foreach (TokenView mark in tokens.Marks)
+            SceneRules.SetSpot(scene, mark.Data.id, mark.Data.x, mark.Data.z, mark.Data.facing);
     }
 
     void CaptureTokens(MapRecord scene, IReadOnlyList<TokenView> views)

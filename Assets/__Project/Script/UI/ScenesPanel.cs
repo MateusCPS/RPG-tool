@@ -179,7 +179,7 @@ public class ScenesPanel : MonoBehaviour
         nameField.SetTextWithoutNotify(selected != null ? selected.SceneName : "");
         hintLabel.SetText(scenes.Count == 0
             ? "Nenhuma mesa aberta. Nova cena salva a mesa atual e cria a cena."
-            : "Preparar: só você vai, os jogadores continuam onde estão. Levar o grupo: os tokens deles vão junto.");
+            : "Preparar: só você vai. Arraste as marcas para onde cada jogador vai chegar. Levar o grupo: os tokens deles vão para as marcas.");
         CancelConfirm();
         RefreshButtons();
     }

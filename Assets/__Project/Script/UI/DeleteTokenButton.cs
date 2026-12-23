@@ -41,9 +41,9 @@ public class DeleteTokenButton : MonoBehaviour
 
     void Press()
     {
-        if (!tokens.CanManageTokens || tokens.Selected == null) return;
+        int count = tokens.SelectedTokenCount;
+        if (!tokens.CanManageTokens || count == 0) return;
 
-        int count = tokens.Selection.Count;
         if (count > 1 && confirmUntil < 0f)
         {
             confirmUntil = Time.unscaledTime + confirmSeconds;
@@ -56,7 +56,7 @@ public class DeleteTokenButton : MonoBehaviour
     void Refresh()
     {
         confirmUntil = -1f;
-        int count = tokens.Selection.Count;
+        int count = tokens.SelectedTokenCount;
         label.SetText(count > 1 ? $"Apagar {count} tokens" : "Apagar token");
         button.interactable = count > 0 && tokens.CanManageTokens;
     }
