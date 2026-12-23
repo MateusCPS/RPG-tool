@@ -16,17 +16,26 @@ public class TableSaveService : MonoBehaviour
     [SerializeField] int tokenImageMaxSize = 512;
     [SerializeField] int thumbnailMaxSize = 256;
 
+    static readonly List<MapRecord> NoScenes = new List<MapRecord>();
+
     TableDocument current;
     TableLibrary library;
 
+    Dictionary<string, byte[]> sceneAssets = new Dictionary<string, byte[]>();
+    readonly Dictionary<string, string> ownerIds = new Dictionary<string, string>();
+
     public event Action<string> Notice;
     public event Action CurrentChanged;
+    public event Action ScenesChanged;
 
     public TableLibrary Library => library;
     public bool HasCurrent => current != null;
     public string CurrentId => current?.Id;
     public string CurrentName => current?.Name ?? "";
     public bool HasUnsavedTable => current == null && (tokens.Tokens.Count > 0 || map.ImageBytes != null);
+
+    public IReadOnlyList<MapRecord> Scenes => current != null ? current.Maps : NoScenes;
+    public string ActiveSceneId => current?.ActiveMapId ?? "";
 
     string LegacyPath => Path.Combine(Application.persistentDataPath, "autosave.mesa");
 
@@ -217,14 +226,84 @@ public class TableSaveService : MonoBehaviour
         return null;
     }
 
+    public void RefreshActiveScene()
+    {
+        if (current != null && tokens.CanManageTokens) CaptureScene(SceneRules.EnsureActive(current));
+    }
+
+    public byte[] ThumbnailOf(MapRecord scene) => AssetOf(scene.ThumbHash);
+
+    public string AddScene(byte[] image, string fileName)
+    {
+        if (!tokens.CanManageTokens || image == null) return null;
+        if (current == null) SaveNow();
+        if (current == null) return null;
+
+        Texture2D full = ImageLoader.LoadForTiles(image, map.MaxImageSize, out byte[] bytes, out Vector2Int originalSize);
+        if (full == null)
+        {
+            Notice?.Invoke("Não foi possível abrir a imagem.");
+            return null;
+        }
+
+        float scale = (float)full.width / originalSize.x;
+        var scene = new MapRecord
+        {
+            Name = SceneRules.CleanName(current, fileName),
+            ImageHash = KeepAsset(bytes),
+            ThumbHash = KeepAsset(ImageLoader.EncodeThumbnail(full, thumbnailMaxSize)),
+            PixelsPerCell = MapBoard.GuessPixelsPerCell(originalSize.x, originalSize.y, fileName) * scale,
+            CellSize = map.CellSize,
+        };
+        Destroy(full);
+
+        current.Maps.Add(scene);
+        ScenesChanged?.Invoke();
+        Notice?.Invoke($"Cena \"{scene.Name}\" criada.");
+        return scene.Id;
+    }
+
+    public void RenameScene(string id, string name)
+    {
+        MapRecord scene = current != null ? SceneRules.Find(current, id) : null;
+        if (scene == null || !tokens.CanManageTokens || string.IsNullOrWhiteSpace(name)) return;
+
+        scene.Name = SceneRules.CleanName(current, name);
+        ScenesChanged?.Invoke();
+    }
+
+    public void DeleteScene(string id)
+    {
+        if (current == null || !tokens.CanManageTokens || !SceneRules.Remove(current, id)) return;
+        ScenesChanged?.Invoke();
+    }
+
+    public void GoToScene(string id)
+    {
+        if (current == null || !tokens.CanManageTokens) return;
+
+        MapRecord from = SceneRules.EnsureActive(current);
+        MapRecord to = SceneRules.Find(current, id);
+        if (to == null || to == from) return;
+
+        CaptureScene(from);
+        SceneRules.MoveGroup(from, to, token => ownerIds.ContainsKey(token.Id));
+        current.ActiveMapId = to.Id;
+        ApplyScene(to);
+
+        ScenesChanged?.Invoke();
+        Notice?.Invoke($"Cena \"{to.Name}\" aberta.");
+    }
+
     void Save(bool manual)
     {
         if (current == null || !tokens.CanManageTokens) return;
 
-        var assets = new Dictionary<string, byte[]>();
         try
         {
-            library.Save(Capture(assets), assets, MakeThumbnail());
+            MapRecord active = Capture();
+            sceneAssets = SceneRules.UsedAssets(current, sceneAssets);
+            library.Save(current, sceneAssets, AssetOf(active.ThumbHash));
             if (manual) Notice?.Invoke($"Mesa \"{current.Name}\" salva.");
         }
         catch (Exception e) when (IsFileProblem(e))
@@ -245,7 +324,9 @@ public class TableSaveService : MonoBehaviour
     void SetCurrent(TableDocument table)
     {
         current = table;
+        if (current != null) SceneRules.EnsureActive(current);
         CurrentChanged?.Invoke();
+        ScenesChanged?.Invoke();
     }
 
     void MigrateLegacy()
@@ -270,22 +351,23 @@ public class TableSaveService : MonoBehaviour
     static bool IsFileProblem(Exception e) =>
         e is IOException || e is UnauthorizedAccessException || e is SaveCorruptException || e is SaveTooNewException;
 
-    TableDocument Capture(Dictionary<string, byte[]> assets)
+    MapRecord Capture()
     {
-        MapRecord mapRecord = current.Maps.Count > 0 ? current.Maps[0] : new MapRecord();
-
         current.MovementMode = (int)tokens.Mode;
         current.GridVisible = grid.Visible;
         current.CombatActive = tokens.CombatActive;
         current.Round = tokens.Round;
-        current.TimeOfDay = (int)fog.TimeOfDay;
 
-        mapRecord.ImageHash = "";
-        if (map.ImageBytes != null)
-        {
-            mapRecord.ImageHash = ImageService.HashOf(map.ImageBytes);
-            assets[mapRecord.ImageHash] = map.ImageBytes;
-        }
+        MapRecord scene = SceneRules.EnsureActive(current);
+        CaptureScene(scene);
+        return scene;
+    }
+
+    void CaptureScene(MapRecord mapRecord)
+    {
+        mapRecord.ImageHash = KeepAsset(map.ImageBytes);
+        mapRecord.ThumbHash = KeepAsset(MakeThumbnail());
+        mapRecord.TimeOfDay = (int)fog.TimeOfDay;
         mapRecord.PixelsPerCell = map.PixelsPerCell;
         mapRecord.OffsetX = map.OffsetPixels.x;
         mapRecord.OffsetY = map.OffsetPixels.y;
@@ -296,6 +378,9 @@ public class TableSaveService : MonoBehaviour
         foreach (TokenView view in tokens.Tokens)
         {
             TokenData data = view.Data;
+            if (string.IsNullOrEmpty(data.ownerId)) ownerIds.Remove(data.id);
+            else ownerIds[data.id] = data.ownerId;
+
             mapRecord.Tokens.Add(new TokenRecord
             {
                 Id = data.id,
@@ -317,43 +402,58 @@ public class TableSaveService : MonoBehaviour
             });
 
             if (data.imageHash.Length > 0 && images.TryGetBytes(data.imageHash, out byte[] bytes))
-                assets[data.imageHash] = bytes;
+                sceneAssets[data.imageHash] = bytes;
         }
-
-        current.Maps.Clear();
-        current.Maps.Add(mapRecord);
-        current.ActiveMapId = mapRecord.Id;
-        return current;
     }
+
+    string KeepAsset(byte[] bytes)
+    {
+        if (bytes == null) return "";
+        string hash = ImageService.HashOf(bytes);
+        sceneAssets[hash] = bytes;
+        return hash;
+    }
+
+    byte[] AssetOf(string hash) =>
+        !string.IsNullOrEmpty(hash) && sceneAssets.TryGetValue(hash, out byte[] bytes) ? bytes : null;
 
     void Apply(MesaContents contents)
     {
         TableDocument table = contents.Table;
+        sceneAssets = contents.Assets;
+        ownerIds.Clear();
         tokens.ClearAll();
 
-        MapRecord mapRecord = ActiveMap(table);
+        grid.SetVisible(table.GridVisible);
+        tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
+        tokens.ApplyCombat(table.CombatActive, table.Round);
+        ApplyScene(SceneRules.Active(table));
+    }
+
+    void ApplyScene(MapRecord mapRecord)
+    {
+        tokens.ClearAll();
+
         if (mapRecord == null)
         {
             map.ResetToDefault();
         }
         else
         {
-            if (TryAsset(contents, mapRecord.ImageHash, out byte[] mapBytes)) map.LoadFromBytes(mapBytes, mapRecord.Name);
+            if (TryAsset(mapRecord.ImageHash, out byte[] mapBytes)) map.LoadFromBytes(mapBytes, mapRecord.Name, true);
             else map.ResetToDefault();
             map.SetCalibration(mapRecord.PixelsPerCell, new Vector2(mapRecord.OffsetX, mapRecord.OffsetY));
         }
 
-        grid.SetVisible(table.GridVisible);
-        tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
-        tokens.ApplyCombat(table.CombatActive, table.Round);
-        fog.SetTimeOfDay(table.TimeOfDay == (int)TimeOfDay.Night ? TimeOfDay.Night : TimeOfDay.Day);
+        bool night = mapRecord != null && mapRecord.TimeOfDay == (int)TimeOfDay.Night;
+        fog.SetTimeOfDay(night ? TimeOfDay.Night : TimeOfDay.Day);
         fog.LoadWalls(mapRecord?.Walls);
 
         if (mapRecord == null) return;
-        foreach (TokenRecord record in mapRecord.Tokens) SpawnSaved(record, contents);
+        foreach (TokenRecord record in mapRecord.Tokens) SpawnSaved(record);
     }
 
-    void SpawnSaved(TokenRecord record, MesaContents contents)
+    void SpawnSaved(TokenRecord record)
     {
         var data = new TokenData
         {
@@ -365,7 +465,7 @@ public class TableSaveService : MonoBehaviour
             maxHp = record.MaxHp,
             hidden = record.Hidden,
             movedThisRound = record.MovedThisRound,
-            ownerId = roster.OwnerIdForName(record.OwnerName),
+            ownerId = ownerIds.TryGetValue(record.Id, out string owner) ? owner : roster.OwnerIdForName(record.OwnerName),
             facing = TokenFacing.Normalize(record.Facing),
             visionNear = TokenVision.ClampDistance(record.VisionNear),
             visionAngle = TokenVision.ClampAngle(record.VisionAngle),
@@ -375,23 +475,16 @@ public class TableSaveService : MonoBehaviour
 
         Texture2D texture = null;
         byte[] imageBytes = null;
-        if (TryAsset(contents, record.ImageHash, out byte[] raw))
+        if (TryAsset(record.ImageHash, out byte[] raw))
             texture = ImageLoader.LoadFromBytes(raw, tokenImageMaxSize, true, out imageBytes, out _);
 
         tokens.Spawn(data, texture, texture != null, imageBytes);
     }
 
-    static MapRecord ActiveMap(TableDocument table)
+    bool TryAsset(string hash, out byte[] bytes)
     {
-        foreach (MapRecord map in table.Maps)
-            if (map.Id == table.ActiveMapId) return map;
-        return table.Maps.Count > 0 ? table.Maps[0] : null;
-    }
-
-    static bool TryAsset(MesaContents contents, string hash, out byte[] bytes)
-    {
-        bytes = null;
-        if (string.IsNullOrEmpty(hash) || !contents.Assets.TryGetValue(hash, out bytes)) return false;
+        bytes = AssetOf(hash);
+        if (bytes == null) return false;
         if (Hash128.Compute(bytes).ToString() == hash) return true;
 
         Debug.LogWarning($"Imagem {hash} da mesa salva não confere com o hash; ficou de fora.");

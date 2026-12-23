@@ -6,7 +6,7 @@ using Newtonsoft.Json.Serialization;
 
 public static class TableSerializer
 {
-    public const int CurrentFormat = 1;
+    public const int CurrentFormat = 2;
 
     static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
     {
@@ -16,7 +16,21 @@ public static class TableSerializer
         DateTimeZoneHandling = DateTimeZoneHandling.Utc,
     };
     
-    static readonly Dictionary<int, Action<JObject>> Migrations = new Dictionary<int, Action<JObject>>();
+    static readonly Dictionary<int, Action<JObject>> Migrations = new Dictionary<int, Action<JObject>>
+    {
+        { 1, MoveTimeToScenes }
+    };
+
+    static void MoveTimeToScenes(JObject root)
+    {
+        JToken time = root["timeOfDay"];
+        if (time == null) return;
+
+        root.Remove("timeOfDay");
+        if (!(root["maps"] is JArray scenes)) return;
+        foreach (JToken scene in scenes)
+            if (scene is JObject) scene["timeOfDay"] = time.DeepClone();
+    }
 
     public static string ToJson(TableDocument table) => JsonConvert.SerializeObject(table, Settings);
 

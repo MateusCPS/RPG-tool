@@ -13,9 +13,8 @@ public class TableSerializerTests
             MovementMode = 1,
             CombatActive = true,
             Round = 2,
-            TimeOfDay = 1,
         };
-        var map = new MapRecord { Name = "Floresta", ImageHash = "abc123", PixelsPerCell = 64f, OffsetX = 3f, Walls = new byte[] { 1, 0, 4, 255 } };
+        var map = new MapRecord { Name = "Floresta", ImageHash = "abc123", PixelsPerCell = 64f, OffsetX = 3f, TimeOfDay = 1, Walls = new byte[] { 1, 0, 4, 255 } };
         map.Tokens.Add(new TokenRecord { Name = "Ana", X = 1.5f, Z = -3f, Hp = 7, OwnerName = "Ana", MovedThisRound = 4.5f, Facing = 90f, VisionNear = 6f, VisionAngle = 360f });
         map.Tokens.Add(new TokenRecord { Name = "Goblin", Size = 1, Hidden = true });
         table.Maps.Add(map);
@@ -34,7 +33,7 @@ public class TableSerializerTests
     [Test]
     public void ToJson_WritesCurrentFormatInCamelCase()
     {
-        StringAssert.Contains("\"format\": 1", TableSerializer.ToJson(SampleTable()));
+        StringAssert.Contains("\"format\": 2", TableSerializer.ToJson(SampleTable()));
     }
 
     [Test]
@@ -75,7 +74,7 @@ public class TableSerializerTests
         TokenRecord ana = map.Tokens[0];
         TokenRecord goblin = map.Tokens[1];
 
-        Assert.AreEqual(1, table.TimeOfDay);
+        Assert.AreEqual(1, map.TimeOfDay);
         CollectionAssert.AreEqual(new byte[] { 1, 0, 4, 255 }, map.Walls);
         Assert.AreEqual(90f, ana.Facing);
         Assert.AreEqual(6f, ana.VisionNear);
@@ -89,12 +88,36 @@ public class TableSerializerTests
     {
         TableDocument table = TableSerializer.FromJson("{\"format\": 1, \"maps\": [{\"tokens\": [{\"name\": \"Goblin\"}]}]}");
         TokenRecord token = table.Maps[0].Tokens[0];
-        Assert.AreEqual(0, table.TimeOfDay);
+        Assert.AreEqual(0, table.Maps[0].TimeOfDay);
         Assert.IsNull(table.Maps[0].Walls);
         Assert.AreEqual(0f, token.Facing);
         Assert.AreEqual(TokenRecord.UseTableVision, token.VisionNear);
         Assert.AreEqual(TokenRecord.UseTableVision, token.VisionAngle);
         Assert.AreEqual(TokenRecord.UseTableVision, token.VisionRange);
+    }
+
+    [Test]
+    public void FromJson_FormatOne_MovesTimeToEveryScene()
+    {
+        TableDocument table = TableSerializer.FromJson("{\"format\": 1, \"timeOfDay\": 1, \"maps\": [{\"name\": \"Vila\"}, {\"name\": \"Cripta\"}]}");
+        Assert.AreEqual(TableSerializer.CurrentFormat, table.Format);
+        Assert.AreEqual(1, table.Maps[0].TimeOfDay);
+        Assert.AreEqual(1, table.Maps[1].TimeOfDay);
+    }
+
+    [Test]
+    public void ToJson_FromJson_KeepsScenesAndSpots()
+    {
+        TableDocument table = SampleTable();
+        var crypt = new MapRecord { Name = "Cripta", ThumbHash = "def" };
+        crypt.Spots.Add(new TokenSpot { Id = "ana", X = 3f, Z = -6f });
+        table.Maps.Add(crypt);
+
+        TableDocument loaded = TableSerializer.FromJson(TableSerializer.ToJson(table));
+        Assert.AreEqual(2, loaded.Maps.Count);
+        Assert.AreEqual(table.ActiveMapId, loaded.ActiveMapId);
+        Assert.AreEqual("def", loaded.Maps[1].ThumbHash);
+        Assert.AreEqual(-6f, loaded.Maps[1].Spots[0].Z);
     }
 
     [Test]
