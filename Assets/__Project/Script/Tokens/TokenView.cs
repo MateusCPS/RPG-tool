@@ -3,6 +3,7 @@ using TMPro;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.PlayerLoop;
+using UnityEngine.Rendering;
 
 
 public class TokenView : MonoBehaviour
@@ -23,6 +24,12 @@ public class TokenView : MonoBehaviour
     [SerializeField] float smoothing = 15f;
     [SerializeField] float remoteTimeout = 0.3f;
 
+    [Header("Direção")]
+    [SerializeField] Color facingColor = new Color(1f, 1f, 1f, 0.9f);
+    [SerializeField] float facingLength = 0.2f;
+    [SerializeField] float facingWidth = 0.24f;
+    [SerializeField] float handleRadius = 0.25f;
+
 
     public TokenData Data { get; private set; }
     public NetworkToken Network => network;
@@ -36,6 +43,11 @@ public class TokenView : MonoBehaviour
     Material imageMaterial; 
     Texture2D texture;
     bool ownsTexture;      
+    Transform facingMarker;
+    Mesh facingMesh;
+    Material facingMaterial;
+    bool previewingFacing;
+    float previewFacing;
 
     public void Init(TokenData data, Texture2D texture, float newCellSize, bool ownsTexture = false)
     {
@@ -44,6 +56,7 @@ public class TokenView : MonoBehaviour
         this.texture = texture;
         this.ownsTexture = ownsTexture;
 
+        CreateFacingMarker();
         imageMaterial = image.material; // cria a cópia do material só para este token
         bool hasImage = texture != null;
         if (hasImage) imageMaterial.mainTexture = texture;
@@ -77,6 +90,28 @@ public class TokenView : MonoBehaviour
         initialLabel.gameObject.SetActive(false);    
     }
     
+    public void PreviewFacing(float degrees)
+    {
+        previewingFacing = true;
+        previewFacing = degrees;
+        PlaceFacing(degrees);
+    }
+
+    public void EndFacingPreview()
+    {
+        previewingFacing = false;
+        PlaceFacing(Data.facing);
+    }
+
+    public bool IsOnFacingHandle(Vector3 worldPoint)
+    {
+        Vector3 handle = facingMarker.position;
+        float radius = Data.size * cellSize * handleRadius;
+        float dx = worldPoint.x - handle.x;
+        float dz = worldPoint.z - handle.z;
+        return dx * dx + dz * dz <= radius * radius;
+    }
+
     // O ponto do chão está em cima deste token?
     public bool Contains(Vector3 worldPoint)
     {
@@ -129,6 +164,39 @@ public class TokenView : MonoBehaviour
             initialLabel.transform.localScale = Vector3.one * Data.size * scale;
         }
         if (status != null) status.Refresh(Data, cellSize);
+        PlaceFacing(previewingFacing ? previewFacing : Data.facing);
+    }
+
+    void CreateFacingMarker()
+    {
+        var go = new GameObject("Direção");
+        go.transform.SetParent(transform, false);
+        facingMarker = go.transform;
+
+        facingMesh = new Mesh();
+        facingMesh.vertices = new[] { new Vector3(0f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, -0.5f) };
+        facingMesh.triangles = new[] { 0, 1, 2 };
+        facingMesh.RecalculateBounds();
+        go.AddComponent<MeshFilter>().sharedMesh = facingMesh;
+
+        var markerRenderer = go.AddComponent<MeshRenderer>();
+        facingMaterial = new Material(image.sharedMaterial);
+        facingMaterial.mainTexture = null;
+        facingMaterial.color = facingColor;
+        markerRenderer.sharedMaterial = facingMaterial;
+        markerRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        markerRenderer.receiveShadows = false;
+    }
+
+    void PlaceFacing(float degrees)
+    {
+        float cell = Data.size * cellSize * (dragging || remoteDragging ? dragScale : 1f);
+        float length = cell * facingLength;
+        float width = cell * facingWidth;
+        Quaternion turn = Quaternion.Euler(0f, degrees, 0f);
+        facingMarker.localRotation = turn;
+        facingMarker.localPosition = turn * new Vector3(0f, 0f, cell * 0.5f + length * 0.4f);
+        facingMarker.localScale = new Vector3(width, 1f, length);
     }
 
     static string Initial(string name)
@@ -183,6 +251,8 @@ public class TokenView : MonoBehaviour
     void OnDestroy()
     {
         if (imageMaterial != null) Destroy(imageMaterial);
+        if (facingMaterial != null) Destroy(facingMaterial);
+        if (facingMesh != null) Destroy(facingMesh);
         if (ownsTexture && texture != null) Destroy(texture);
     }
 }

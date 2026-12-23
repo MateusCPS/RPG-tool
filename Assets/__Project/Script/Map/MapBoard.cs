@@ -41,6 +41,7 @@ public class MapBoard : MonoBehaviour
     public event System.Action CalibrationChanged; 
 
     public float PixelsPerCell => pixelsPerCell;
+    public float CellSize => cellSize;
     public Vector2 OffsetPixels => offsetPixels;
 
     int MaxImageSize => Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform

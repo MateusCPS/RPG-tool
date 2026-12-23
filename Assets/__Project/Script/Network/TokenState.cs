@@ -16,6 +16,10 @@ public struct TokenState : INetworkSerializable, IEquatable<TokenState>
     public float Moved;
     public int Hp;
     public int MaxHp;
+    public float Facing;
+    public float VisionNear;
+    public float VisionAngle;
+    public float VisionRange;
 
     public static TokenState From(TokenData data)
     {
@@ -27,7 +31,11 @@ public struct TokenState : INetworkSerializable, IEquatable<TokenState>
             Speed = data.speed,
             Moved = data.movedThisRound,
             Hp = data.hp,
-            MaxHp = data.maxHp
+            MaxHp = data.maxHp,
+            Facing = data.facing,
+            VisionNear = data.visionNear,
+            VisionAngle = data.visionAngle,
+            VisionRange = data.visionRange
         };
         state.Id.CopyFromTruncated(data.id);
         state.Name.CopyFromTruncated(data.displayName);
@@ -47,6 +55,10 @@ public struct TokenState : INetworkSerializable, IEquatable<TokenState>
         data.movedThisRound = Moved;
         data.hp = Hp;
         data.maxHp = MaxHp;
+        data.facing = Facing;
+        data.visionNear = VisionNear;
+        data.visionAngle = VisionAngle;
+        data.visionRange = VisionRange;
         data.imageHash = ImageHash.ToString();
         data.ownerId = OwnerId.ToString();
     }
@@ -62,11 +74,16 @@ public struct TokenState : INetworkSerializable, IEquatable<TokenState>
         serializer.SerializeValue(ref Moved);
         serializer.SerializeValue(ref Hp);
         serializer.SerializeValue(ref MaxHp);
+        serializer.SerializeValue(ref Facing);
+        serializer.SerializeValue(ref VisionNear);
+        serializer.SerializeValue(ref VisionAngle);
+        serializer.SerializeValue(ref VisionRange);
         serializer.SerializeValue(ref ImageHash);
         serializer.SerializeValue(ref OwnerId);
     }
 
     public bool Equals(TokenState other) =>
         Id == other.Id && Name == other.Name && X == other.X && Z == other.Z &&
-        Size == other.Size && Speed == other.Speed && Hp == other.Hp && MaxHp == other.MaxHp && ImageHash == other.ImageHash && OwnerId == other.OwnerId && Moved == other.Moved;
+        Size == other.Size && Speed == other.Speed && Hp == other.Hp && MaxHp == other.MaxHp && ImageHash == other.ImageHash && OwnerId == other.OwnerId && Moved == other.Moved && Facing == other.Facing &&
+        VisionNear == other.VisionNear && VisionAngle == other.VisionAngle && VisionRange == other.VisionRange;
 }

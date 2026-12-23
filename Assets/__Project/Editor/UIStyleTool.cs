@@ -1535,6 +1535,436 @@ public static class UIStyleTool
         Debug.Log("UIStyleTool: painel de música montado.");
     }
 
+    const string FogMaterialPath = "Assets/__Project/Art/HighLightMaterial.mat";
+    const string AmbienceShaderPath = "Assets/__Project/Art/Shaders/Ambience.shader";
+    const string VisionShadeShaderPath = "Assets/__Project/Art/Shaders/VisionShade.shader";
+    const string TokenLightShaderPath = "Assets/__Project/Art/Shaders/TokenLight.shader";
+    const string ParticleMaterialPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat";
+
+    [MenuItem("Tools/Mesa Virtual/Montar visão")]
+    static void SetupFog()
+    {
+        GameObject canvasObject = GameObject.Find("Canvas");
+        Canvas canvas = canvasObject != null ? canvasObject.GetComponent<Canvas>() : null;
+        var tableSync = Object.FindAnyObjectByType<TableSync>(FindObjectsInactive.Include);
+        var map = Object.FindAnyObjectByType<MapBoard>(FindObjectsInactive.Include);
+        var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
+        var pointer = Object.FindAnyObjectByType<TablePointer>(FindObjectsInactive.Include);
+        var cameraController = Object.FindAnyObjectByType<TableCameraController>(FindObjectsInactive.Include);
+        var material = AssetDatabase.LoadAssetAtPath<Material>(FogMaterialPath);
+        var ambienceShader = AssetDatabase.LoadAssetAtPath<Shader>(AmbienceShaderPath);
+        var particleMaterial = AssetDatabase.LoadAssetAtPath<Material>(ParticleMaterialPath);
+        var shadeShader = AssetDatabase.LoadAssetAtPath<Shader>(VisionShadeShaderPath);
+        var lightShader = AssetDatabase.LoadAssetAtPath<Shader>(TokenLightShaderPath);
+        var roster = Object.FindAnyObjectByType<PlayerRoster>(FindObjectsInactive.Include);
+        var session = Object.FindAnyObjectByType<SessionService>(FindObjectsInactive.Include);
+        var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
+        var tableGrid = Object.FindAnyObjectByType<TableGrid>(FindObjectsInactive.Include);
+        if (canvas == null || tableSync == null || map == null || tokens == null || pointer == null || cameraController == null || material == null || ambienceShader == null || particleMaterial == null)
+        {
+            Debug.LogError("UIStyleTool: Canvas, TableSync, MapBoard, TokenManager, TablePointer, TableCameraController, HighLightMaterial, Ambience.shader ou ParticlesUnlit não encontrados.");
+            return;
+        }
+        if (shadeShader == null || lightShader == null || roster == null || session == null || saves == null || tableGrid == null)
+        {
+            Debug.LogError("UIStyleTool: VisionShade.shader, TokenLight.shader, PlayerRoster, SessionService, TableSaveService ou TableGrid não encontrados.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar visão");
+        int group = Undo.GetCurrentGroup();
+        Transform root = canvasObject.transform;
+
+        GameObject fogObject = GameObject.Find("MapFog");
+        if (fogObject == null)
+        {
+            fogObject = new GameObject("MapFog");
+            Undo.RegisterCreatedObjectUndo(fogObject, "Criar MapFog");
+        }
+        var fog = GetOrAddComponent<MapFog>(fogObject);
+        var brush = GetOrAddComponent<FogBrush>(fogObject);
+        var overlay = GetOrAddComponent<FogPaintOverlay>(fogObject);
+        var ambience = GetOrAddComponent<TableAmbience>(fogObject);
+        var particles = GetOrAddComponent<AmbienceParticles>(fogObject);
+        SetReference(fog, "map", map);
+        SetReference(brush, "fog", fog);
+        SetReference(brush, "pointer", pointer);
+        SetReference(brush, "tokens", tokens);
+        SetReference(brush, "grid", tableGrid);
+        SetReference(brush, "cameraController", cameraController);
+        SetReference(brush, "cam", cameraController.GetComponent<Camera>());
+        SetReference(brush, "cursorTemplate", material);
+        SetReference(overlay, "fog", fog);
+        SetReference(overlay, "map", map);
+        SetReference(overlay, "brush", brush);
+        SetReference(overlay, "template", material);
+        SetReference(ambience, "fog", fog);
+        SetReference(ambience, "map", map);
+        SetReference(ambience, "shader", ambienceShader);
+        SetReference(particles, "ambience", ambience);
+        SetReference(particles, "cam", cameraController.GetComponent<Camera>());
+        SetReference(particles, "material", particleMaterial);
+
+        var visibility = GetOrAddComponent<TokenVisibility>(fogObject);
+        var shade = GetOrAddComponent<VisionShade>(fogObject);
+        var lights = GetOrAddComponent<TokenLights>(fogObject);
+        SetReference(visibility, "tokens", tokens);
+        SetReference(visibility, "fog", fog);
+        SetReference(visibility, "map", map);
+        SetReference(visibility, "roster", roster);
+        SetReference(visibility, "network", ReferenceOf(tokens, "network"));
+        SetReference(shade, "fog", fog);
+        SetReference(shade, "map", map);
+        SetReference(shade, "tokens", tokens);
+        SetReference(shade, "session", session);
+        SetReference(shade, "ambience", ambience);
+        SetReference(shade, "shader", shadeShader);
+        SetReference(lights, "tokens", tokens);
+        SetReference(lights, "fog", fog);
+        SetReference(lights, "map", map);
+        SetReference(lights, "ambience", ambience);
+        SetReference(lights, "shader", lightShader);
+        SetReference(tokens, "visibility", visibility);
+        SetReference(saves, "fog", fog);
+
+        RectTransform vignetteRect = FindOrCreateChild(root, "NightVignette", typeof(Image), typeof(AmbienceVignette));
+        StretchToCanvas(vignetteRect);
+        MoveTo(vignetteRect, root, 0);
+        var vignetteImage = vignetteRect.GetComponent<Image>();
+        Undo.RecordObject(vignetteImage, "Borda da noite");
+        vignetteImage.raycastTarget = false;
+        var vignette = vignetteRect.GetComponent<AmbienceVignette>();
+        SetReference(vignette, "ambience", ambience);
+        SetReference(vignette, "image", vignetteImage);
+
+        var sync = GetOrAddComponent<FogSync>(tableSync.gameObject);
+        SetReference(sync, "fog", fog);
+
+        RectTransform fogRoot = FindOrCreateChild(root, "Fog", typeof(FogPanel));
+        StretchToCanvas(fogRoot);
+        var panel = fogRoot.GetComponent<FogPanel>();
+
+        RectTransform window = FindOrCreateChild(fogRoot, "FogWindow", typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        RenameChild(window, "DefaultButton", "TimeButton");
+        StylePanel(window);
+        PlaceInCorner(window, new Vector2(0f, 0f), new Vector2(16f, 16f), 280f);
+        var windowLayout = window.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(windowLayout, "Janela da névoa");
+        windowLayout.childControlWidth = true;
+        windowLayout.childControlHeight = true;
+        windowLayout.childForceExpandWidth = true;
+        windowLayout.childForceExpandHeight = false;
+        var fitter = window.GetComponent<ContentSizeFitter>();
+        Undo.RecordObject(fitter, "Janela da névoa");
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        Transform title = CreateText(window, "Title", "Visão", 20, true);
+        Transform timeButton = CreateButton(window, "TimeButton", "Hora: Dia");
+
+        RectTransform toolRow = ButtonRow(window, "ToolRow");
+        var toolLayout = toolRow.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(toolLayout, "Linha das formas");
+        toolLayout.spacing = 6f;
+        Image toolRectangle = ShapeButton(toolRow, "ToolRectangle", "square", 0);
+        Image toolCircle = ShapeButton(toolRow, "ToolCircle", "circle", 1);
+        Image toolPolygon = ShapeButton(toolRow, "ToolPolygon", "pentagon", 2);
+        Image toolLine = ShapeButton(toolRow, "ToolLine", "waypoints", 3);
+        Image toolFree = ShapeButton(toolRow, "ToolFree", "brush", 4);
+
+        RectTransform modeRow = ButtonRow(window, "ModeRow");
+        Transform oldPaint = window.Find("PaintButton");
+        if (oldPaint != null) MoveTo(oldPaint, modeRow, 0);
+        Transform paintButton = CreateButton(modeRow, "PaintButton", "Parede");
+        Transform fillButton = CreateButton(modeRow, "FillButton", "Cheio");
+        MoveTo(paintButton, modeRow, 0);
+        MoveTo(fillButton, modeRow, 1);
+
+        Transform snapButton = CreateButton(window, "SnapButton", "Encaixar na grade: Sim");
+
+        RectTransform sizeRow = FindOrCreateChild(window, "SizeRow", typeof(HorizontalLayoutGroup));
+        var rowLayout = sizeRow.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(rowLayout, "Linha do tamanho");
+        rowLayout.spacing = 6f;
+        rowLayout.childAlignment = TextAnchor.MiddleCenter;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = false;
+        rowLayout.childForceExpandHeight = true;
+        SetPreferredHeight(sizeRow, 40);
+        Transform smaller = CreateButton(sizeRow, "SizeDown", "-");
+        Transform sizeLabel = CreateText(sizeRow, "SizeLabel", "Tamanho: 6 m", 18, false);
+        Transform bigger = CreateButton(sizeRow, "SizeUp", "+");
+        var sizeText = sizeLabel.GetComponent<TMP_Text>();
+        Undo.RecordObject(sizeText, "Tamanho");
+        sizeText.alignment = TextAlignmentOptions.Center;
+        FixedWidth(smaller, 44f);
+        FixedWidth(bigger, 44f);
+        var labelElement = sizeLabel.GetComponent<LayoutElement>();
+        if (labelElement == null) labelElement = Undo.AddComponent<LayoutElement>(sizeLabel.gameObject);
+        Undo.RecordObject(labelElement, "Tamanho");
+        labelElement.flexibleWidth = 1f;
+        MoveTo(smaller, sizeRow, 0);
+        MoveTo(sizeLabel, sizeRow, 1);
+        MoveTo(bigger, sizeRow, 2);
+
+        RectTransform actionRow = ButtonRow(window, "ActionRow");
+        Transform finishButton = CreateButton(actionRow, "FinishButton", "Concluir");
+        StyleButton(finishButton, AccentNormal, AccentHighlighted, 40, 18, "Concluir");
+        Transform undoButton = CreateButton(actionRow, "UndoButton", "Desfazer");
+        MoveTo(finishButton, actionRow, 0);
+        MoveTo(undoButton, actionRow, 1);
+
+        Transform clearButton = CreateButton(window, "ClearButton", "Limpar paredes");
+        StyleButton(clearButton, DamageNormal, DamageHighlighted, 40, 18, "Limpar paredes");
+        Transform hint = CreateText(window, "Hint", "Retângulo: arraste de um canto ao outro. Câmera: botão do meio ou dois dedos.", 14, false);
+        SecondaryText(hint, true);
+
+        MoveTo(title, window, 0);
+        MoveTo(timeButton, window, 1);
+        MoveTo(toolRow, window, 2);
+        MoveTo(modeRow, window, 3);
+        MoveTo(snapButton, window, 4);
+        MoveTo(sizeRow, window, 5);
+        MoveTo(actionRow, window, 6);
+        MoveTo(clearButton, window, 7);
+        MoveTo(hint, window, 8);
+
+        WireClick(timeButton, new UnityAction(panel.ToggleTime));
+        WireIntClick(toolRectangle.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Rectangle);
+        WireIntClick(toolCircle.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Circle);
+        WireIntClick(toolPolygon.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Polygon);
+        WireIntClick(toolLine.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Line);
+        WireIntClick(toolFree.transform, new UnityAction<int>(panel.SetTool), (int)WallTool.Free);
+        WireClick(paintButton, new UnityAction(panel.TogglePaint));
+        WireClick(fillButton, new UnityAction(panel.ToggleFill));
+        WireClick(snapButton, new UnityAction(panel.ToggleSnap));
+        WireFloatClick(smaller, new UnityAction<float>(panel.ChangeSize), -1f);
+        WireFloatClick(bigger, new UnityAction<float>(panel.ChangeSize), 1f);
+        WireClick(finishButton, new UnityAction(panel.FinishShape));
+        WireClick(undoButton, new UnityAction(panel.UndoPaint));
+        WireClick(clearButton, new UnityAction(panel.ClearPaint));
+
+        SetReference(panel, "tokens", tokens);
+        SetReference(panel, "fog", fog);
+        SetReference(panel, "brush", brush);
+        SetReference(panel, "panel", window.gameObject);
+        SetReference(panel, "timeLabel", timeButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "paintLabel", paintButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "sizeLabel", sizeText);
+        SetReference(panel, "clearLabel", clearButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "fillLabel", fillButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "snapLabel", snapButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "hintLabel", hint.GetComponent<TMP_Text>());
+        SetReference(panel, "fillButton", fillButton.gameObject);
+        SetReference(panel, "sizeRow", sizeRow.gameObject);
+        SetReference(panel, "finishButton", finishButton.gameObject);
+        SetReferences(panel, "toolButtons", toolFree, toolRectangle, toolCircle, toolPolygon, toolLine);
+
+        var windows = new List<PanelWindow>();
+        AddWindow(root, canvas, "FogWindow", "fog", false, windows);
+        foreach (PanelWindow added in windows)
+            AddToLayoutReset(added);
+
+        RectTransform toolbar = FindOrCreateToolbar(root);
+        RectTransform items = ToolbarItems(toolbar);
+        var tooltip = Object.FindAnyObjectByType<ToolbarTooltip>(FindObjectsInactive.Include);
+        Transform settingsButton = items.Find("SettingsButton");
+        int index = settingsButton != null ? settingsButton.GetSiblingIndex() + 1 : items.childCount;
+        ToolbarButton fogButton = IconButton(items, "FogButton", "eye", "Visão e hora", Window(root, "FogWindow"), tooltip, index);
+        WireClick(fogButton.transform, new UnityAction(panel.TogglePanel));
+        AddMasterOnly(toolbar, fogButton.gameObject);
+
+        RoundCorners(window);
+        BuildTokenVision(root, fog);
+
+        Undo.CollapseUndoOperations(group);
+        EditorSceneManager.MarkSceneDirty(canvasObject.scene);
+        Debug.Log("UIStyleTool: visão montada.");
+    }
+
+    static Image ShapeButton(Transform row, string name, string icon, int index)
+    {
+        RectTransform rect = FindOrCreateChild(row, name, typeof(Image), typeof(Button), typeof(LayoutElement));
+        MoveTo(rect, row, index);
+
+        var button = rect.GetComponent<Button>();
+        Undo.RecordObject(button, "Botão de forma");
+        button.targetGraphic = rect.GetComponent<Image>();
+        StyleButton(rect, Color.white, new Color(0.85f, 0.85f, 0.85f, 1f), 44, 18, null);
+
+        var image = rect.GetComponent<Image>();
+        Undo.RecordObject(image, "Botão de forma");
+        image.color = ButtonNormal;
+
+        var element = rect.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Botão de forma");
+        element.flexibleWidth = 1f;
+
+        RectTransform iconRect = FindOrCreateChild(rect, "Icon", typeof(Image));
+        Undo.RecordObject(iconRect, "Ícone");
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
+        iconRect.anchoredPosition = Vector2.zero;
+        iconRect.sizeDelta = new Vector2(24f, 24f);
+        iconRect.localScale = Vector3.one;
+
+        var iconImage = iconRect.GetComponent<Image>();
+        Undo.RecordObject(iconImage, "Ícone");
+        iconImage.sprite = IconSprite(icon);
+        iconImage.color = TextColor;
+        iconImage.raycastTarget = false;
+        iconImage.preserveAspect = true;
+        return image;
+    }
+
+    static void SetReferences(Object target, string field, params Object[] values)
+    {
+        var serialized = new SerializedObject(target);
+        SerializedProperty property = serialized.FindProperty(field);
+        if (property == null) { Warn(field); return; }
+        property.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+            property.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        serialized.ApplyModifiedProperties();
+    }
+
+    static Object ReferenceOf(Object source, string field)
+    {
+        SerializedProperty property = new SerializedObject(source).FindProperty(field);
+        if (property == null) { Warn(field); return null; }
+        return property.objectReferenceValue;
+    }
+
+    static void BuildTokenVision(Transform root, MapFog fog)
+    {
+        Transform info = Find(root, "TokenInfoPanel");
+        var panel = root.GetComponentInChildren<TokenInfoPanel>(true);
+        if (info == null || panel == null)
+        {
+            Debug.LogWarning("UIStyleTool: TokenInfoPanel não encontrado; a visão do token ficou fora do painel.");
+            return;
+        }
+
+        Transform visionText = CreateText(info, "VisionText", "Visão: 3 m em volta e cone de 120° até 18 m", 18, false);
+        var visionLabel = visionText.GetComponent<TMP_Text>();
+        Undo.RecordObject(visionLabel, "Texto da visão");
+        visionLabel.textWrappingMode = TextWrappingModes.Normal;
+
+        RectTransform row = FindOrCreateChild(info, "VisionRow", typeof(HorizontalLayoutGroup));
+        var rowLayout = row.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(rowLayout, "Linha da visão");
+        rowLayout.spacing = 6f;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = true;
+        rowLayout.childForceExpandHeight = false;
+
+        TMP_InputField near = VisionColumn(row, "Near", "Perto (m)");
+        TMP_InputField angle = VisionColumn(row, "Angle", "Ângulo (°)");
+        TMP_InputField range = VisionColumn(row, "Range", "Alcance (m)");
+
+        Transform owner = info.Find("OwnerDropdown");
+        int index = owner != null ? owner.GetSiblingIndex() + 1 : 0;
+        MoveTo(visionText, info, index);
+        MoveTo(row, info, index + 1);
+
+        SetReference(panel, "fog", fog);
+        SetReference(panel, "visionText", visionLabel);
+        SetReference(panel, "visionControls", row.gameObject);
+        SetReference(panel, "nearField", near);
+        SetReference(panel, "angleField", angle);
+        SetReference(panel, "rangeField", range);
+
+        RoundCorners(info);
+    }
+
+    static TMP_InputField VisionColumn(Transform row, string name, string label)
+    {
+        RectTransform column = FindOrCreateChild(row, name, typeof(VerticalLayoutGroup), typeof(LayoutElement));
+        var layout = column.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(layout, "Coluna da visão");
+        layout.spacing = 2f;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        var element = column.GetComponent<LayoutElement>();
+        Undo.RecordObject(element, "Coluna da visão");
+        element.preferredWidth = 0f;
+        element.flexibleWidth = 1f;
+
+        Transform caption = CreateText(column, "Label", label, 14, false);
+        SecondaryText(caption, false);
+        Transform field = CreateInput(column, "Input");
+        StyleDarkInput(field, "");
+        MoveTo(caption, column, 0);
+        MoveTo(field, column, 1);
+        return field.GetComponent<TMP_InputField>();
+    }
+
+    static Transform CreateInput(Transform parent, string name)
+    {
+        Transform field = parent.Find(name);
+        if (field != null) return field;
+
+        var resources = new TMP_DefaultControls.Resources
+        {
+            inputField = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd")
+        };
+        GameObject created = TMP_DefaultControls.CreateInputField(resources);
+        created.name = name;
+        Undo.RegisterCreatedObjectUndo(created, "Criar " + name);
+        foreach (Transform part in created.GetComponentsInChildren<Transform>(true))
+            part.gameObject.layer = parent.gameObject.layer;
+        created.transform.SetParent(parent, false);
+        return created.transform;
+    }
+
+    static void RenameChild(Transform parent, string oldName, string newName)
+    {
+        Transform old = parent.Find(oldName);
+        if (old == null || parent.Find(newName) != null) return;
+        Undo.RecordObject(old.gameObject, "Renomear");
+        old.name = newName;
+    }
+
+    static T GetOrAddComponent<T>(GameObject target) where T : Component
+    {
+        var component = target.GetComponent<T>();
+        return component != null ? component : Undo.AddComponent<T>(target);
+    }
+
+    static void WireFloatClick(Transform target, UnityAction<float> action, float value)
+    {
+        var click = target.GetComponent<Button>();
+        Undo.RecordObject(click, "Ação do botão");
+        while (click.onClick.GetPersistentEventCount() > 0)
+            UnityEventTools.RemovePersistentListener(click.onClick, 0);
+        UnityEventTools.AddFloatPersistentListener(click.onClick, action, value);
+    }
+
+    static void FixedWidth(Transform target, float width)
+    {
+        var element = target.GetComponent<LayoutElement>();
+        if (element == null) element = Undo.AddComponent<LayoutElement>(target.gameObject);
+        Undo.RecordObject(element, "Largura");
+        element.preferredWidth = width;
+        element.flexibleWidth = 0f;
+    }
+
+    static void AddToLayoutReset(PanelWindow window)
+    {
+        var reset = Object.FindAnyObjectByType<PanelLayoutReset>(FindObjectsInactive.Include);
+        if (reset == null) { Warn("PanelLayoutReset"); return; }
+
+        var serialized = new SerializedObject(reset);
+        SerializedProperty list = serialized.FindProperty("windows");
+        for (int i = 0; i < list.arraySize; i++)
+            if (list.GetArrayElementAtIndex(i).objectReferenceValue == window) return;
+        list.arraySize++;
+        list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = window;
+        serialized.ApplyModifiedProperties();
+    }
+
     const string MusicLibraryPath = "Assets/__Project/Audio/MusicLibrary.asset";
 
     static MusicLibrary FindOrCreateMusicLibrary()

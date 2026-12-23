@@ -25,6 +25,7 @@ public class TableCameraController : MonoBehaviour
 
     Camera cam;
     bool touchStartedOnToken;
+    public bool SingleTouchPan { get; set; } = true;
     float targetSize;
     Vector2 zoomAnchor;
     bool smoothZooming;
@@ -126,7 +127,7 @@ public class TableCameraController : MonoBehaviour
                 touchStartedOnToken = tokens != null
                     && tokens.IsTokenAt(ScreenToTable(first.position.ReadValue()));
 
-            if (!touchStartedOnToken) Pan(first.delta.ReadValue());
+            if (!touchStartedOnToken && SingleTouchPan) Pan(first.delta.ReadValue());
             return true;
         }
 

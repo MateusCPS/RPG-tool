@@ -12,6 +12,7 @@ public class TableDocument
     public bool GridVisible = true;
     public bool CombatActive;
     public int Round;
+    public int TimeOfDay;
     public string ActiveMapId = "";
     public List<MapRecord> Maps = new List<MapRecord>(); 
 }

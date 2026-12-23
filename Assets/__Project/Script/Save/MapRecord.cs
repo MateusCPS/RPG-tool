@@ -9,5 +9,6 @@ public class MapRecord
     public float OffsetX;
     public float OffsetY;
     public float CellSize = 1.5f;
+    public byte[] Walls;
     public List<TokenRecord> Tokens = new List<TokenRecord>();
 }

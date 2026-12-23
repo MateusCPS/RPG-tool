@@ -70,7 +70,7 @@ public class TableSync : NetworkBehaviour
     {
         if (map.ImageBytes != null && map.PreviewBytes != null)
         {
-            mapHash = images.Register(map.ImageBytes);
+            mapHash = ImageService.HashOf(map.ImageBytes);
             previewHash = images.Register(map.PreviewBytes);
             mapSize = map.PixelSize;
         }

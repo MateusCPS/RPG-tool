@@ -12,25 +12,13 @@ public class NetworkToken : NetworkBehaviour
     public TokenView View => view;
     public TokenState State => state.Value;
 
-    public bool IsVisibleTo(ulong clientId)
+    public void SetVisibleTo(ulong clientId, bool visible)
     {
-        TableRole role = clientId == NetworkManager.ServerClientId ? TableRole.Master : TableRole.Player;
-        return PermissionRules.CanSeeToken(role, view.Data.hidden);
-    }
+        if (!IsServer || !IsSpawned || clientId == NetworkManager.ServerClientId) return;
 
-    public void ApplyVisibility()
-    {
-        if (!IsServer || !IsSpawned) return;
-
-        foreach(ulong clientId in NetworkManager.ConnectedClientsIds)
-        {
-            if (clientId == NetworkManager.ServerClientId) continue;
-
-            bool shouldSee = IsVisibleTo(clientId);
-            bool sees = NetworkObject.IsNetworkVisibleTo(clientId);
-            if (shouldSee && !sees) NetworkObject.NetworkShow(clientId);
-            else if (!shouldSee && sees) NetworkObject.NetworkHide(clientId);
-        }
+        bool sees = NetworkObject.IsNetworkVisibleTo(clientId);
+        if (visible && !sees) NetworkObject.NetworkShow(clientId);
+        else if (!visible && sees) NetworkObject.NetworkHide(clientId);
     }
 
     public event Action<NetworkToken> StateChanged;
@@ -39,6 +27,7 @@ public class NetworkToken : NetworkBehaviour
     public event Action<NetworkToken, Vector3, ulong> DragPreviewRequested;
     public event Action<NetworkToken, ulong> UndoMoveRequested;
     public event Action<NetworkToken, MoveRejection> MoveRejected;
+    public event Action<NetworkToken, float, ulong> FaceRequested;
 
     public override void OnNetworkSpawn()
     {
@@ -92,6 +81,14 @@ public class NetworkToken : NetworkBehaviour
     void RequestUndoMoveRpc(RpcParams rpcParams = default)
     {
         UndoMoveRequested?.Invoke(this, rpcParams.Receive.SenderClientId);
+    }
+
+    public void RequestFace(float degrees) => RequestFaceRpc(degrees);
+
+    [Rpc(SendTo.Server)]
+    void RequestFaceRpc(float degrees, RpcParams rpcParams = default)
+    {
+        FaceRequested?.Invoke(this, degrees, rpcParams.Receive.SenderClientId);
     }
 
     public void RequestHpChange(int delta)
