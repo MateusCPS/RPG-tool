@@ -18922,6 +18922,57 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 28}
   m_Pivot: {x: 0.5, y: 1}
+--- !u!1 &964977039
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 964977041}
+  - component: {fileID: 964977040}
+  m_Layer: 0
+  m_Name: SelectionBox
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &964977040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 964977039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e5336a4007fb0748b111a9fda3132c7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SelectionBox
+  tokens: {fileID: 426688555}
+  cam: {fileID: 330585545}
+  template: {fileID: 2100000, guid: c8af4dd5c637b8e40b8293ada47d9906, type: 2}
+  lineColor: {r: 0.35, g: 0.65, b: 1, a: 0.95}
+  fillColor: {r: 0.35, g: 0.65, b: 1, a: 0.15}
+  height: 0.25
+  widthPerZoom: 0.004
+--- !u!4 &964977041
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 964977039}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &978495171
 GameObject:
   m_ObjectHideFlags: 0
@@ -46417,6 +46468,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DeleteTokenButton
   tokens: {fileID: 426688555}
+  confirmSeconds: 3
 --- !u!114 &2090279863
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -47751,3 +47803,4 @@ SceneRoots:
   - {fileID: 176049103}
   - {fileID: 795939199}
   - {fileID: 252325461}
+  - {fileID: 964977041}

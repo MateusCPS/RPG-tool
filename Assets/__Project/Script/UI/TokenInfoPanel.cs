@@ -63,7 +63,12 @@ public class TokenInfoPanel : MonoBehaviour
 
     void OnTokenChanged(TokenView token)
     {
-        if (token == tokens.Selected) Refresh();
+        foreach (TokenView selected in tokens.Selection)
+        {
+            if (token != selected) continue;
+            Refresh();
+            return;
+        }
     }
 
     void Refresh()
@@ -71,6 +76,15 @@ public class TokenInfoPanel : MonoBehaviour
         TokenView token = tokens.Selected;
         panel.SetActive(token != null);
         if (token == null) return;
+
+        bool many = tokens.Selection.Count > 1;
+        ownerText.gameObject.SetActive(!many);
+        visionText.gameObject.SetActive(!many);
+        if (many)
+        {
+            RefreshMany();
+            return;
+        }
 
         TokenData data = token.Data;
         nameText.text = data.displayName;
@@ -89,6 +103,24 @@ public class TokenInfoPanel : MonoBehaviour
         hideButtonLabel.text = data.hidden ? "Revelar aos jogadores" : "Esconder dos jogadores";
         if (canAssign) RefreshOwnerOption(data.ownerId);
         RefreshVision(data);
+    }
+
+    void RefreshMany()
+    {
+        nameText.text = $"{tokens.Selection.Count} tokens escolhidos";
+        hpText.text = "Dano e cura valem para todos";
+        foreach (GameObject control in hpControls) control.SetActive(true);
+        ownerDropdown.gameObject.SetActive(false);
+        visionControls.SetActive(false);
+        hideButton.SetActive(true);
+        hideButtonLabel.text = AllHidden() ? "Revelar aos jogadores" : "Esconder dos jogadores";
+    }
+
+    bool AllHidden()
+    {
+        foreach (TokenView token in tokens.Selection)
+            if (!token.Data.hidden) return false;
+        return true;
     }
 
     void RefreshVision(TokenData data)
@@ -162,18 +194,15 @@ public class TokenInfoPanel : MonoBehaviour
 
     void ChangeHp(int direction)
     {
-        TokenView token = tokens.Selected;
-        if (token == null) return;
+        if (tokens.Selected == null) return;
         if (!int.TryParse(amountField.text, out int amount) || amount <= 0) return;
 
-        tokens.ChangeHp(token, amount * direction);
+        tokens.ChangeSelectedHp(amount * direction);
         amountField.text = "";
     }
 
     public void ToggleHidden()
     {
-        TokenView token = tokens.Selected;
-        if (token == null) return;
-        tokens.SetHidden(token, !token.Data.hidden);
+        if (tokens.Selected != null) tokens.SetSelectedHidden(!AllHidden());
     }
 }

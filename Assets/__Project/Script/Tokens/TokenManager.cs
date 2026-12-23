@@ -8,7 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 
-public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
+public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 {
     [SerializeField] TablePointer pointer;
     [SerializeField] TableGrid grid;
@@ -28,7 +28,6 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     SceneInPlay away;
     IMovementRule rule;
     TokenView dragged;
-    TokenView selected;
     Vector3 grabOffset;
     Vector3 dragStart;
     Vector3 lastSentDrag;
@@ -46,16 +45,17 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         public float Distance;
         public string MoverId;
         public float FromFacing;
+        public int Group;
     }
 
     readonly List<MoveRecord> moveHistory = new List<MoveRecord>();
-    TokenView lastMoved;
+    readonly List<TokenView> lastMoved = new List<TokenView>();
+    int moveGroup;
     public bool CombatActive => combatActive;
     public int Round => round;
     public bool IsDragging => dragged != null;
     public bool TableInputEnabled { get; set; } = true;
     public TokenView Dragged => dragged;
-    public TokenView Selected => selected;
     public Vector3 DragStart => dragStart;
     public IMovementRule Rule => rule;
     public IReadOnlyList<TokenView> Tokens => tokens;
@@ -63,8 +63,6 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     bool IsClientOnly => network.IsListening && !network.IsServer;
 
-    // Avisa quando a seleção muda (o botão Apagar usa).
-    public event Action SelectionChanged;
     public event Action ModeChanged;
     public event Action PermissionsChanged;
     public event Action CombatChanged;
@@ -156,22 +154,9 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         return view;
     }
 
-    public void Select(TokenView token)
-    {
-        if (selected == token) return;
-
-        if (selected != null) selected.SetSelected(false);
-        selected = token;
-        if (selected != null) selected.SetSelected(true);
-
-        SelectionChanged?.Invoke();
-    }
-
-    public void DeleteSelected() => Delete(selected);
-
     public void Delete(TokenView token)
     {
-        if (token == null || token == dragged || IsClientOnly) return; // não apaga o token que está sendo arrastado
+        if (token == null || token == dragged || followers.Contains(token) || IsClientOnly) return; // não apaga o token que está sendo arrastado
 
         if (token.Network.IsSpawned)
         {
@@ -187,6 +172,8 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         if (IsClientOnly) return;
         dragged = null;
+        followers.Clear();
+        CancelBox();
         for (int i = tokens.Count - 1; i >= 0; i--) Delete(tokens[i]);
     }
 
@@ -229,6 +216,8 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     void CancelLocalActions()
     {
+        CancelBox();
+        EndFollowers();
         if (dragged != null)
         {
             dragged.EndFacingPreview();
@@ -240,7 +229,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             turning.EndFacingPreview();
             turning = null;
         }
-        lastMoved = null;
+        lastMoved.Clear();
         Select(null);
     }
 
@@ -316,7 +305,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         if (!combatActive || distance <= 0f) return;
         token.Data.movedThisRound += distance;
-        moveHistory.Add(new MoveRecord { Token = token, From = from, Distance = distance, MoverId = moverId, FromFacing = token.Data.facing });
+        moveHistory.Add(new MoveRecord { Token = token, From = from, Distance = distance, MoverId = moverId, FromFacing = token.Data.facing, Group = moveGroup });
     }
 
     bool CanTravel(ulong clientId, TokenData data, float distance) =>
@@ -443,8 +432,14 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         if (TableInputEnabled && device.press.wasPressedThisFrame && pointer.HasPoint && !IsPointerOverUI())
             PressOnTable(pointer.WorldPoint);
 
-        if (TableInputEnabled && dragged == null && turning == null && RightPressedThisFrame() && pointer.HasPoint && !IsPointerOverUI())
+        if (TableInputEnabled && dragged == null && turning == null && !boxing && RightPressedThisFrame() && pointer.HasPoint && !IsPointerOverUI())
             RightPressOnTable(pointer.WorldPoint);
+
+        if (boxing)
+        {
+            UpdateBox(device);
+            return;
+        }
 
         if (dragged == null) return;
 
@@ -455,6 +450,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
                 dragged.MoveVisual(pointer.WorldPoint + grabOffset);
                 Vector3 now = dragged.transform.position;
                 dragged.PreviewFacing(TokenFacing.Toward(dragStart.x, dragStart.z, now.x, now.z, dragged.Data.facing));
+                MoveFollowers();
                 SendDragPreview();
             }
         }
@@ -467,20 +463,6 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     // O clique é em cima de um botão ou painel?
     static bool IsPointerOverUI() =>
         EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-
-    // Clicar num token seleciona e começa o arraste; clicar no vazio limpa a seleção.
-    void PressOnTable(Vector3 point)
-    {
-        if (selected != null && CanDragLocally(selected.Data) && selected.IsOnFacingHandle(point))
-        {
-            BeginTurn(selected, false);
-            return;
-        }
-
-        TokenView found = FindTokenAt(point);
-        Select(found);
-        if (found != null && CanDragLocally(found.Data)) BeginDrag(found, point);
-    }
 
     void RightPressOnTable(Vector3 point)
     {
@@ -554,7 +536,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.deleteKey.wasPressedThisFrame || IsTyping()) return;
-        DeleteSelected();
+        DeletePressed?.Invoke();
     }
 
     void HandleUndoKey()
@@ -578,33 +560,48 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         grabOffset = dragged.transform.position - point;
         grabOffset.y = 0f;
         dragged.SetDragging(true);
+        BeginFollowers(token);
     }
 
     void EndDrag()
     {
+        if (followers.Count > 0)
+        {
+            EndGroupDrag();
+            return;
+        }
+
+        lastMoved.Clear();
         Vector3 dropped = dragged.transform.position;
         Vector3 snapped = rule.Snap(dropped, dragged.Data.size);
-        float facing = TokenFacing.Toward(dragStart.x, dragStart.z, snapped.x, snapped.z, dragged.Data.facing);
 
         if (IsClientOnly)
         {
+            dragged.Data.facing = TokenFacing.Toward(dragStart.x, dragStart.z, snapped.x, snapped.z, dragged.Data.facing);
             dragged.Data.Position = snapped;
-            dragged.Data.facing = facing;
             dragged.Network.RequestMove(snapped);
+            lastMoved.Add(dragged);
         }
         else
         {
-            AddMovement(dragged, dragged.Data.Position, rule.MeasureDistance(dragged.Data.Position, snapped), session.PlayerId);
-            dragged.Data.Position = snapped;
-            dragged.Data.facing = facing;
-            if (dragged.Network.IsSpawned) dragged.Network.Publish(TokenState.From(dragged.Data));
-            TokenChanged?.Invoke(dragged);
+            moveGroup++;
+            PlaceToken(dragged, snapped);
         }
 
-        lastMoved = dragged;
         dragged.EndFacingPreview();
         dragged.SetDragging(false);
         dragged = null;
+    }
+
+    void PlaceToken(TokenView token, Vector3 position)
+    {
+        Vector3 from = token.Data.Position;
+        AddMovement(token, from, rule.MeasureDistance(from, position), session.PlayerId);
+        token.Data.facing = TokenFacing.Toward(from.x, from.z, position.x, position.z, token.Data.facing);
+        token.Data.Position = position;
+        if (token.Network.IsSpawned) token.Network.Publish(TokenState.From(token.Data));
+        TokenChanged?.Invoke(token);
+        lastMoved.Add(token);
     }
 
     void SendDragPreview()
@@ -616,6 +613,8 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         nextDragSend = Time.time + dragSendInterval;
         lastSentDrag = position;
         dragged.Network.SendDragPreview(position);
+        foreach (TokenView token in followers)
+            if (token.Network.IsSpawned) token.Network.SendDragPreview(token.transform.position);
     }
 
     void Forget(TokenView token)
@@ -629,10 +628,15 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         token.Network.UndoMoveRequested -= OnUndoMoveRequested;
         token.Network.MoveRejected -= OnMoveRejected;
         token.Network.FaceRequested -= OnFaceRequested;
-        if (selected == token) Select(null);
+        if (selection.Remove(token)) SelectionChanged?.Invoke();
         if (turning == token) turning = null;
-        if (dragged == token) dragged = null;
-        if (lastMoved == token) lastMoved = null;
+        if (dragged == token)
+        {
+            dragged = null;
+            EndFollowers();
+        }
+        followers.Remove(token);
+        lastMoved.Remove(token);
         for (int i = moveHistory.Count - 1; i >= 0; i--)
             if (moveHistory[i].Token == token) moveHistory.RemoveAt(i);
     }
@@ -707,6 +711,7 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             return;
         }
 
+        moveGroup++;
         AddMovement(view, view.Data.Position, distance, PlayerIdOf(sender));
         view.Data.facing = TokenFacing.Toward(view.Data.x, view.Data.z, snapped.x, snapped.z, view.Data.facing);
         view.Data.Position = snapped;
@@ -719,15 +724,15 @@ public class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     public void UndoLastMove()
     {
-        if (lastMoved == null || dragged != null || !combatActive) return;
+        if (lastMoved.Count == 0 || dragged != null || !combatActive) return;
 
         if (IsClientOnly)
         {
-            lastMoved.Network.RequestUndoMove();
+            lastMoved[0].Network.RequestUndoMove();
             return;
         }
 
-        TryUndoMove(lastMoved, NetworkManager.ServerClientId);
+        UndoLastGroup();
     }
 
     void OnUndoMoveRequested(NetworkToken net, ulong sender) => TryUndoMove(net.View, sender);

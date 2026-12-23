@@ -121,6 +121,14 @@ public class TokenView : MonoBehaviour
             && Mathf.Abs(worldPoint.z - center.z) <= half;
     }
 
+    public bool Touches(Vector3 a, Vector3 b)
+    {
+        float half = Data.size * cellSize / 2f;
+        Vector3 center = transform.position;
+        return Mathf.Min(a.x, b.x) <= center.x + half && Mathf.Max(a.x, b.x) >= center.x - half
+            && Mathf.Min(a.z, b.z) <= center.z + half && Mathf.Max(a.z, b.z) >= center.z - half;
+    }
+
     public void SetDragging(bool value)
     {
         dragging = value;

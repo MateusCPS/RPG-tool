@@ -37,7 +37,7 @@ public class DragDistanceLabel : MonoBehaviour
         IMovementRule rule = tokens.Rule;
 
         // Mede até onde o token VAI CAIR (encaixado), não até a posição livre do mouse.
-        Vector3 snapped = rule.Snap(token.transform.position, token.Data.size);
+        Vector3 snapped = tokens.DropPosition;
         float distance = rule.MeasureDistance(tokens.DragStart, snapped);
         if (tokens.CombatActive) distance += token.Data.movedThisRound;
         float speed = token.Data.speed;
