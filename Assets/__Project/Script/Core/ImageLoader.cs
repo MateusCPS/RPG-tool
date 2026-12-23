@@ -51,7 +51,7 @@ public static class ImageLoader
         return texture;
     }
 
-    public static Texture2D LoadForTiles(byte[] original, int maxSize, out byte[] bytes, out Vector2Int originalSize)
+    public static Texture2D LoadForTiles(byte[] original, int maxSize, out byte[] bytes, out Vector2Int originalSize, bool alreadySaved = false)
     {
         bytes = null;
         originalSize = Vector2Int.zero;
@@ -77,6 +77,7 @@ public static class ImageLoader
             texture = resized;
             bytes = texture.EncodeToJPG(JpgQuality);
         }
+        else if (alreadySaved) bytes = original;
         else
         {
             byte[] encoded = texture.EncodeToJPG(JpgQuality);

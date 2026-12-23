@@ -21,6 +21,7 @@ public class TokenVisibility : MonoBehaviour
         fog.Committed += MarkDirty;
         map.MapChanged += MarkDirty;
         map.CalibrationChanged += MarkDirty;
+        map.PreparingChanged += MarkDirty;
         roster.Changed += MarkDirty;
         dirty = true;
     }
@@ -32,6 +33,7 @@ public class TokenVisibility : MonoBehaviour
         fog.Committed -= MarkDirty;
         map.MapChanged -= MarkDirty;
         map.CalibrationChanged -= MarkDirty;
+        map.PreparingChanged -= MarkDirty;
         roster.Changed -= MarkDirty;
     }
 
@@ -48,8 +50,13 @@ public class TokenVisibility : MonoBehaviour
 
     void Refresh()
     {
+        Refresh(tokens.Tokens);
+        if (tokens.Away != null) Refresh(tokens.Away.Tokens);
+    }
+
+    void Refresh(IReadOnlyList<TokenView> list)
+    {
         IReadOnlyList<ulong> clients = network.ConnectedClientsIds;
-        IReadOnlyList<TokenView> list = tokens.Tokens;
         for (int t = 0; t < list.Count; t++)
         {
             TokenView token = list[t];
@@ -71,26 +78,33 @@ public class TokenVisibility : MonoBehaviour
         if (!PermissionRules.CanSeeToken(role, target.hidden)) return false;
         if (role == TableRole.Master) return true;
 
+        SceneInPlay away = tokens.Away;
+        bool inPlay = away != null ? away.Tokens.Contains(token) : !map.Preparing;
+        if (!inPlay) return false;
+
         if (!roster.TryGetPlayerId(clientId, out string playerId) || string.IsNullOrEmpty(playerId)) return false;
         if (target.ownerId == playerId) return true;
 
-        IReadOnlyList<TokenView> list = tokens.Tokens;
+        IReadOnlyList<TokenView> list = away != null ? away.Tokens : tokens.Tokens;
         for (int i = 0; i < list.Count; i++)
         {
             TokenData viewer = list[i].Data;
             if (viewer == target || viewer.hidden || viewer.ownerId != playerId) continue;
-            if (SeesToken(viewer, target)) return true;
+            if (SeesToken(viewer, target, away)) return true;
         }
         return false;
     }
 
-    bool SeesToken(TokenData viewer, TokenData target)
+    bool SeesToken(TokenData viewer, TokenData target, SceneInPlay away)
     {
-        float edge = target.size * map.CellSize * edgeFactor;
-        return fog.Sees(viewer, target.x, target.z)
-            || fog.Sees(viewer, target.x + edge, target.z)
-            || fog.Sees(viewer, target.x - edge, target.z)
-            || fog.Sees(viewer, target.x, target.z + edge)
-            || fog.Sees(viewer, target.x, target.z - edge);
+        float edge = target.size * (away != null ? away.Area.CellSize : map.CellSize) * edgeFactor;
+        return Sees(viewer, target.x, target.z, away)
+            || Sees(viewer, target.x + edge, target.z, away)
+            || Sees(viewer, target.x - edge, target.z, away)
+            || Sees(viewer, target.x, target.z + edge, away)
+            || Sees(viewer, target.x, target.z - edge, away);
     }
+
+    bool Sees(TokenData viewer, float x, float z, SceneInPlay away) =>
+        away != null ? away.Vision.Sees(viewer, x, z) : fog.Sees(viewer, x, z);
 }

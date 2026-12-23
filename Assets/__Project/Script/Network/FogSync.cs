@@ -7,13 +7,17 @@ public class FogSync : NetworkBehaviour
     [SerializeField] MapFog fog;
 
     readonly NetworkVariable<FogPaintState> state = new NetworkVariable<FogPaintState>(new FogPaintState());
+    FogPaintState inPlay = new FogPaintState();
+
+    void OnEnable() => fog.Committed += OnCommitted;
+    void OnDisable() => fog.Committed -= OnCommitted;
 
     public override void OnNetworkSpawn()
     {
         if (IsServer)
         {
-            fog.Committed += Publish;
-            Publish();
+            OnCommitted();
+            state.Value = inPlay;
             return;
         }
 
@@ -23,11 +27,7 @@ public class FogSync : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
-        if (IsServer)
-        {
-            fog.Committed -= Publish;
-            return;
-        }
+        if (IsServer) return;
 
         state.OnValueChanged -= OnStateChanged;
         fog.ApplyRemote(TimeOfDay.Day, Array.Empty<byte>());
@@ -41,10 +41,13 @@ public class FogSync : NetworkBehaviour
         fog.ApplyRemote((TimeOfDay)current.Time, current.Packed);
     }
 
-    void Publish()
+    void OnCommitted()
     {
+        if (fog.Preparing) return;
+
         var packed = new byte[fog.PackedLength];
         if (!fog.PackPainted(packed)) packed = Array.Empty<byte>();
-        state.Value = new FogPaintState { Time = (byte)fog.TimeOfDay, Packed = packed };
+        inPlay = new FogPaintState { Time = (byte)fog.TimeOfDay, Packed = packed };
+        if (IsSpawned && IsServer) state.Value = inPlay;
     }
 }

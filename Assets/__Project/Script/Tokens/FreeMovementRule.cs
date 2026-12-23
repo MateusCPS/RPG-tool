@@ -2,9 +2,9 @@ using UnityEngine;
 
 public class FreeMovementRule : IMovementRule
 {
-    readonly TableGrid grid;
+    readonly IGridArea grid;
 
-    public FreeMovementRule(TableGrid grid)
+    public FreeMovementRule(IGridArea grid)
     {
         this.grid = grid;
     }

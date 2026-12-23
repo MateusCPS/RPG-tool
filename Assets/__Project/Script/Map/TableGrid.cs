@@ -3,7 +3,7 @@ using UnityEngine;
 // Grade visual da mesa. Gera a textura do quadriculado por código e ajusta o Quad.
 // Quando existe um MapBoard, ele chama Configure() e define tamanho e posição da grade.
 [RequireComponent(typeof(MeshRenderer))]
-public class TableGrid : MonoBehaviour
+public class TableGrid : MonoBehaviour, IGridArea
 {
     [Header("Tamanho (o MapBoard sobrescreve no Play)")]
     [SerializeField] int widthInCells = 30;

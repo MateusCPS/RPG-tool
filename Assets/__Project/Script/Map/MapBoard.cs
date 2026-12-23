@@ -39,12 +39,15 @@ public class MapBoard : MonoBehaviour
     public Texture Image => image;
     public event System.Action MapChanged; 
     public event System.Action CalibrationChanged; 
+    public event System.Action PreparingChanged;
+
+    public bool Preparing { get; private set; }
 
     public float PixelsPerCell => pixelsPerCell;
     public float CellSize => cellSize;
     public Vector2 OffsetPixels => offsetPixels;
 
-    int MaxImageSize => Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform
+    public int MaxImageSize => Application.platform == RuntimePlatform.WebGLPlayer || Application.isMobilePlatform
         ? maxImageSizeWeb
         : maxImageSizeDesktop;
 
@@ -84,6 +87,13 @@ public class MapBoard : MonoBehaviour
         ClearSource();
         if (fullSize.x <= 0 || fullSize.y <= 0) fullSize = new Vector2Int(texture.width, texture.height);
         SetImage(texture, "", false, fullSize, false, fullSize);
+    }
+
+    public void SetPreparing(bool value)
+    {
+        if (Preparing == value) return;
+        Preparing = value;
+        PreparingChanged?.Invoke();
     }
 
     public void ResetToDefault()
@@ -146,9 +156,9 @@ public class MapBoard : MonoBehaviour
         return LoadFromBytes(File.ReadAllBytes(path), Path.GetFileNameWithoutExtension(path));
     }
 
-    public bool LoadFromBytes(byte[] bytes, string fileName)
+    public bool LoadFromBytes(byte[] bytes, string fileName, bool alreadySaved = false)
     {
-        Texture2D full = ImageLoader.LoadForTiles(bytes, MaxImageSize, out byte[] saveBytes, out Vector2Int originalSize);
+        Texture2D full = ImageLoader.LoadForTiles(bytes, MaxImageSize, out byte[] saveBytes, out Vector2Int originalSize, alreadySaved);
         if (full == null) return false;
 
         var size = new Vector2Int(full.width, full.height);

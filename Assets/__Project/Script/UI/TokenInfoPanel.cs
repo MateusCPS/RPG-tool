@@ -63,7 +63,12 @@ public class TokenInfoPanel : MonoBehaviour
 
     void OnTokenChanged(TokenView token)
     {
-        if (token == tokens.Selected) Refresh();
+        foreach (TokenView selected in tokens.Selection)
+        {
+            if (token != selected) continue;
+            Refresh();
+            return;
+        }
     }
 
     void Refresh()
@@ -71,6 +76,18 @@ public class TokenInfoPanel : MonoBehaviour
         TokenView token = tokens.Selected;
         panel.SetActive(token != null);
         if (token == null) return;
+
+        int real = tokens.SelectedTokenCount;
+        int marks = tokens.Selection.Count - real;
+        bool single = real == 1 && marks == 0;
+        ownerText.gameObject.SetActive(single);
+        visionText.gameObject.SetActive(single);
+        if (!single)
+        {
+            if (real > 0) RefreshMany(real, marks);
+            else RefreshMarks(token, marks);
+            return;
+        }
 
         TokenData data = token.Data;
         nameText.text = data.displayName;
@@ -89,6 +106,35 @@ public class TokenInfoPanel : MonoBehaviour
         hideButtonLabel.text = data.hidden ? "Revelar aos jogadores" : "Esconder dos jogadores";
         if (canAssign) RefreshOwnerOption(data.ownerId);
         RefreshVision(data);
+    }
+
+    void RefreshMarks(TokenView mark, int marks)
+    {
+        nameText.text = marks == 1 ? mark.Data.displayName : $"{marks} marcas de chegada";
+        hpText.text = marks == 1 ? "Chega aqui quando você levar o grupo" : "Chegam aqui quando você levar o grupo";
+        foreach (GameObject control in hpControls) control.SetActive(false);
+        ownerDropdown.gameObject.SetActive(false);
+        visionControls.SetActive(false);
+        hideButton.SetActive(false);
+    }
+
+    void RefreshMany(int real, int marks)
+    {
+        string count = real == 1 ? "1 token" : $"{real} tokens";
+        nameText.text = marks == 0 ? $"{count} escolhidos" : marks == 1 ? $"{count} e 1 marca" : $"{count} e {marks} marcas";
+        hpText.text = marks == 0 ? "Dano e cura valem para todos" : "Dano e cura não valem para as marcas";
+        foreach (GameObject control in hpControls) control.SetActive(true);
+        ownerDropdown.gameObject.SetActive(false);
+        visionControls.SetActive(false);
+        hideButton.SetActive(true);
+        hideButtonLabel.text = AllHidden() ? "Revelar aos jogadores" : "Esconder dos jogadores";
+    }
+
+    bool AllHidden()
+    {
+        foreach (TokenView token in tokens.Selection)
+            if (!token.IsMark && !token.Data.hidden) return false;
+        return true;
     }
 
     void RefreshVision(TokenData data)
@@ -162,18 +208,15 @@ public class TokenInfoPanel : MonoBehaviour
 
     void ChangeHp(int direction)
     {
-        TokenView token = tokens.Selected;
-        if (token == null) return;
+        if (tokens.Selected == null) return;
         if (!int.TryParse(amountField.text, out int amount) || amount <= 0) return;
 
-        tokens.ChangeHp(token, amount * direction);
+        tokens.ChangeSelectedHp(amount * direction);
         amountField.text = "";
     }
 
     public void ToggleHidden()
     {
-        TokenView token = tokens.Selected;
-        if (token == null) return;
-        tokens.SetHidden(token, !token.Data.hidden);
+        if (tokens.Selected != null) tokens.SetSelectedHidden(!AllHidden());
     }
 }

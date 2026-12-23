@@ -28,30 +28,27 @@ public class MapFog : MonoBehaviour
     public TokenVision DefaultVision => new TokenVision(defaultNear, defaultAngle, defaultRange);
     public bool CanUndo => undo.Count > 0;
 
-    public TokenVision VisionOf(TokenData data) =>
-        TokenVision.Resolve(data.visionNear, data.visionAngle, data.visionRange, DefaultVision);
+    public bool Preparing => map.Preparing;
+
+    public TokenVision VisionOf(TokenData data) => SceneVision.VisionOf(data, DefaultVision);
 
     public bool Sees(TokenData viewer, float x, float z)
     {
-        TokenVision vision = VisionOf(viewer);
-        if (Grid == null || !TryGetSpace(out MapSpace space))
-            return new VisionShape(viewer.x, viewer.z, viewer.facing, vision.Near, vision.Angle, vision.Range).Contains(x, z);
+        FogGrid walls = TryGetSpace(out MapSpace space) ? Grid : null;
+        return SceneVision.Sees(walls, Painted, space, DefaultVision, viewer, x, z);
+    }
 
-        VisionShape shape = ShapeInPixels(viewer, vision, space);
-        float px = space.ToPixelX(x);
-        float py = space.ToPixelY(z);
-        return shape.Contains(px, py) && VisionRules.ClearLine(Grid, Painted, shape.X, shape.Y, px, py);
+    public SceneVision TakeVision()
+    {
+        FogGrid walls = TryGetSpace(out MapSpace space) ? Grid : null;
+        return new SceneVision(walls, (CellPaint[])Painted?.Clone(), space, DefaultVision);
     }
 
     public void MarkSeen(TokenData viewer, byte[] mask)
     {
         if (Grid == null || mask == null || mask.Length != Grid.Count || !TryGetSpace(out MapSpace space)) return;
-        VisionRules.MarkVisible(Grid, Painted, ShapeInPixels(viewer, VisionOf(viewer), space), mask);
+        VisionRules.MarkVisible(Grid, Painted, SceneVision.ShapeInPixels(viewer, VisionOf(viewer), space), mask);
     }
-
-    static VisionShape ShapeInPixels(TokenData viewer, TokenVision vision, MapSpace space) =>
-        new VisionShape(space.ToPixelX(viewer.x), space.ToPixelY(viewer.z), viewer.facing,
-            space.ToPixels(vision.Near), vision.Angle, space.ToPixels(vision.Range));
 
     public event Action Changed;
     public event Action Committed;
@@ -59,6 +56,7 @@ public class MapFog : MonoBehaviour
     void OnEnable()
     {
         map.MapChanged += OnMapChanged;
+        map.PreparingChanged += OnPreparingChanged;
         Resize();
         NotifyChanged();
     }
@@ -66,6 +64,12 @@ public class MapFog : MonoBehaviour
     void OnDisable()
     {
         map.MapChanged -= OnMapChanged;
+        map.PreparingChanged -= OnPreparingChanged;
+    }
+
+    void OnPreparingChanged()
+    {
+        if (!map.Preparing) Commit();
     }
 
     void OnMapChanged()

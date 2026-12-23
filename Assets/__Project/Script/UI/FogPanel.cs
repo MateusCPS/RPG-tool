@@ -40,6 +40,7 @@ public class FogPanel : MonoBehaviour
     void OnEnable()
     {
         tokens.PermissionsChanged += OnPermissionsChanged;
+        fog.Committed += Refresh;
         closeAction.performed += OnClosePressed;
         closeAction.Enable();
     }
@@ -47,6 +48,7 @@ public class FogPanel : MonoBehaviour
     void OnDisable()
     {
         tokens.PermissionsChanged -= OnPermissionsChanged;
+        fog.Committed -= Refresh;
         closeAction.performed -= OnClosePressed;
         closeAction.Disable();
     }

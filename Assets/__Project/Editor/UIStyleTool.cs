@@ -8,7 +8,7 @@ using UnityEngine.Events;
 using UnityEngine.UI;
 using NUnit.Framework.Interfaces;
 
-public static class UIStyleTool
+public static partial class UIStyleTool
 {
     static readonly Color PanelColor = new Color32(30, 30, 36, 220);
     static readonly Color ButtonNormal = new Color32(46, 46, 54, 255);
