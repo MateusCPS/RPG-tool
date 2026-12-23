@@ -4,9 +4,9 @@ using UnityEngine;
 // Distância com a regra "diagonal = 1 quadrado" (padrão do D&D 2024).
 public class GridMovementRule : IMovementRule
 {
-    readonly TableGrid grid;
+    readonly IGridArea grid;
 
-    public GridMovementRule(TableGrid grid)
+    public GridMovementRule(IGridArea grid)
     {
         this.grid = grid;
     }

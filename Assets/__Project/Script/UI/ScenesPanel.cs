@@ -18,10 +18,16 @@ public class ScenesPanel : MonoBehaviour
 
     [Header("Cena escolhida")]
     [SerializeField] TMP_InputField nameField;
+    [SerializeField] Button viewButton;
+    [SerializeField] TMP_Text viewLabel;
     [SerializeField] Button goButton;
     [SerializeField] Button renameButton;
     [SerializeField] Button deleteButton;
     [SerializeField] TMP_Text deleteLabel;
+
+    [Header("Aviso de preparo")]
+    [SerializeField] GameObject prepareBar;
+    [SerializeField] TMP_Text prepareLabel;
 
     readonly List<SceneListItem> items = new List<SceneListItem>();
     InputAction closeAction;
@@ -51,7 +57,11 @@ public class ScenesPanel : MonoBehaviour
 
     void OnDestroy() => closeAction.Dispose();
 
-    void Start() => panel.SetActive(false);
+    void Start()
+    {
+        panel.SetActive(false);
+        RefreshPrepareBar();
+    }
 
     void Update()
     {
@@ -68,6 +78,7 @@ public class ScenesPanel : MonoBehaviour
 
     void OnScenesChanged()
     {
+        RefreshPrepareBar();
         if (panel.activeSelf) Refresh(SelectedId);
     }
 
@@ -79,8 +90,8 @@ public class ScenesPanel : MonoBehaviour
         panel.SetActive(open);
         if (!open) return;
 
-        saves.RefreshActiveScene();
-        Refresh(saves.ActiveSceneId);
+        saves.RefreshScenes();
+        Refresh(saves.ViewedSceneId);
     }
 
     public void AddScene()
@@ -92,6 +103,14 @@ public class ScenesPanel : MonoBehaviour
             if (id != null) Refresh(id);
         });
     }
+
+    public void ViewSelected()
+    {
+        CancelConfirm();
+        if (selected != null) saves.ViewScene(selected.SceneId);
+    }
+
+    public void ReturnToGroup() => saves.ViewScene(saves.ActiveSceneId);
 
     public void GoToSelected()
     {
@@ -119,7 +138,7 @@ public class ScenesPanel : MonoBehaviour
         saves.DeleteScene(selected.SceneId);
     }
 
-    string SelectedId => selected != null ? selected.SceneId : saves.ActiveSceneId;
+    string SelectedId => selected != null ? selected.SceneId : saves.ViewedSceneId;
 
     void CancelConfirm()
     {
@@ -154,13 +173,13 @@ public class ScenesPanel : MonoBehaviour
             if (scene.Id == selectedId) selected = items[i];
         }
 
-        if (selected == null) selected = ItemOf(saves.ActiveSceneId);
+        if (selected == null) selected = ItemOf(saves.ViewedSceneId);
 
         if (selected != null) selected.SetSelected(true);
         nameField.SetTextWithoutNotify(selected != null ? selected.SceneName : "");
         hintLabel.SetText(scenes.Count == 0
             ? "Nenhuma mesa aberta. Nova cena salva a mesa atual e cria a cena."
-            : "Os tokens dos jogadores vão junto. Os outros ficam na cena.");
+            : "Preparar: só você vai, os jogadores continuam onde estão. Levar o grupo: os tokens deles vão junto.");
         CancelConfirm();
         RefreshButtons();
     }
@@ -175,6 +194,7 @@ public class ScenesPanel : MonoBehaviour
     string InfoOf(MapRecord scene)
     {
         if (scene.Id == saves.ActiveSceneId) return "O grupo está aqui";
+        if (scene.Id == saves.ViewedSceneId) return "Você está preparando";
         string count = scene.Tokens.Count == 1 ? "1 token" : $"{scene.Tokens.Count} tokens";
         return scene.TimeOfDay == (int)TimeOfDay.Night ? count + ", noite" : count;
     }
@@ -182,8 +202,25 @@ public class ScenesPanel : MonoBehaviour
     void RefreshButtons()
     {
         bool elsewhere = selected != null && selected.SceneId != saves.ActiveSceneId;
+        bool offScreen = selected != null && selected.SceneId != saves.ViewedSceneId;
         goButton.interactable = elsewhere;
-        deleteButton.interactable = elsewhere;
+        deleteButton.interactable = elsewhere && offScreen;
         renameButton.interactable = selected != null;
+        viewButton.interactable = offScreen;
+        viewLabel.SetText(selected != null && !elsewhere && offScreen ? "Voltar ao grupo" : "Preparar");
+    }
+
+    void RefreshPrepareBar()
+    {
+        prepareBar.SetActive(saves.Preparing);
+        if (saves.Preparing)
+            prepareLabel.SetText($"Preparando: {NameOf(saves.ViewedSceneId)}. O grupo está em {NameOf(saves.ActiveSceneId)}.");
+    }
+
+    string NameOf(string sceneId)
+    {
+        foreach (MapRecord scene in saves.Scenes)
+            if (scene.Id == sceneId) return scene.Name;
+        return "";
     }
 }

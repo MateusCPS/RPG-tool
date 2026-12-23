@@ -27,6 +27,7 @@ public class TableSettingsPanel : MonoBehaviour
     void OnEnable()
     {
         tokens.PermissionsChanged += OnPermissionsChanged;
+        map.CalibrationChanged += Refresh;
         closeAction.performed += OnClosePressed;
         closeAction.Enable();
     }
@@ -34,6 +35,7 @@ public class TableSettingsPanel : MonoBehaviour
     void OnDisable()
     {
         tokens.PermissionsChanged -= OnPermissionsChanged;
+        map.CalibrationChanged -= Refresh;
         closeAction.performed -= OnClosePressed;
         closeAction.Disable();
     }

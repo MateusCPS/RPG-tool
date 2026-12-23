@@ -15,9 +15,28 @@ public class TableSync : NetworkBehaviour
     string mapHash = "";
     string previewHash = "";
     Vector2Int mapSize;
+    float pixelsPerCell;
+    Vector2 offsetPixels;
+    MapTileSet tilesInPlay;
     string appliedMapHash = "";
     string previewShownFor;
     string tilesAppliedFor;
+
+    void OnEnable()
+    {
+        map.MapChanged += OnMapChanged;
+        map.CalibrationChanged += OnCalibrationChanged;
+        map.PreparingChanged += OnPreparingChanged;
+        tiles.TilesReady += OnTilesReady;
+    }
+
+    void OnDisable()
+    {
+        map.MapChanged -= OnMapChanged;
+        map.CalibrationChanged -= OnCalibrationChanged;
+        map.PreparingChanged -= OnPreparingChanged;
+        tiles.TilesReady -= OnTilesReady;
+    }
 
     public override void OnNetworkSpawn()
     {
@@ -26,11 +45,8 @@ public class TableSync : NetworkBehaviour
             tokens.ModeChanged += Publish;
             tokens.CombatChanged += Publish;
             grid.VisibilityChanged += Publish;
-            map.MapChanged += OnMapChanged;
-            map.CalibrationChanged += Publish;
-            tiles.TilesReady += PublishTiles;
-            OnMapChanged();
-            if (!tiles.IsCutting && tiles.Hashes != null) PublishTiles();
+            state.Value = CurrentState();
+            tileSet.Value = tilesInPlay;
             return;
         }
 
@@ -50,9 +66,6 @@ public class TableSync : NetworkBehaviour
             tokens.ModeChanged -= Publish;
             tokens.CombatChanged -= Publish;
             grid.VisibilityChanged -= Publish;
-            map.MapChanged -= OnMapChanged;
-            map.CalibrationChanged -= Publish;
-            tiles.TilesReady -= PublishTiles;
             return;
         }
 
@@ -68,6 +81,8 @@ public class TableSync : NetworkBehaviour
 
     void OnMapChanged()
     {
+        if (map.Preparing) return;
+
         if (map.ImageBytes != null && map.PreviewBytes != null)
         {
             mapHash = ImageService.HashOf(map.ImageBytes);
@@ -81,19 +96,47 @@ public class TableSync : NetworkBehaviour
             mapSize = Vector2Int.zero;
         }
 
-        tileSet.Value = new MapTileSet();
+        pixelsPerCell = map.PixelsPerCell;
+        offsetPixels = map.OffsetPixels;
+        SetTiles(new MapTileSet());
         Publish();
     }
 
+    void OnCalibrationChanged()
+    {
+        if (map.Preparing) return;
+        pixelsPerCell = map.PixelsPerCell;
+        offsetPixels = map.OffsetPixels;
+        Publish();
+    }
+
+    void OnPreparingChanged()
+    {
+        if (map.Preparing) return;
+        OnMapChanged();
+        if (!tiles.IsCutting) OnTilesReady();
+    }
+
+    void SetTiles(MapTileSet set)
+    {
+        tilesInPlay = set;
+        if (IsSpawned && IsServer) tileSet.Value = set;
+    }
+
     void Publish()
+    {
+        if (IsSpawned && IsServer) state.Value = CurrentState();
+    }
+
+    TableState CurrentState()
     {
         var table = new TableState
         {
             Mode = (int)tokens.Mode,
             GridVisible = grid.Visible,
-            PixelsPerCell = map.PixelsPerCell,
-            OffsetX = map.OffsetPixels.x,
-            OffsetY = map.OffsetPixels.y,
+            PixelsPerCell = pixelsPerCell,
+            OffsetX = offsetPixels.x,
+            OffsetY = offsetPixels.y,
             MapWidth = mapSize.x,
             MapHeight = mapSize.y,
             CombatActive = tokens.CombatActive,
@@ -101,10 +144,10 @@ public class TableSync : NetworkBehaviour
         };
         table.MapHash.CopyFromTruncated(mapHash);
         table.MapPreviewHash.CopyFromTruncated(previewHash);
-        state.Value = table;
+        return table;
     }
 
-    void PublishTiles()
+    void OnTilesReady()
     {
         if (mapHash.Length == 0 || tiles.Layout == null || tiles.Hashes == null) return;
 
@@ -116,7 +159,7 @@ public class TableSync : NetworkBehaviour
             return;
         }
 
-        tileSet.Value = set;
+        SetTiles(set);
     }
 
     void OnStateChanged(TableState previous, TableState current)

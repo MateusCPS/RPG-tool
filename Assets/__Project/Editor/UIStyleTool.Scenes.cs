@@ -56,26 +56,41 @@ public static partial class UIStyleTool
         SceneListItem template = SceneItemTemplate(content);
 
         RectTransform mainRow = ButtonRow(window, "MainRow");
-        Transform addButton = CreateButton(mainRow, "AddButton", "Nova cena");
+        Transform viewButton = CreateButton(mainRow, "ViewButton", "Preparar");
         Transform goButton = CreateButton(mainRow, "GoButton", "Levar o grupo");
-        StyleButton(addButton, ButtonNormal, ButtonHighlighted, 44, 18, "Nova cena");
+        StyleButton(viewButton, ButtonNormal, ButtonHighlighted, 44, 18, "Preparar");
         StyleButton(goButton, AccentNormal, AccentHighlighted, 44, 18, "Levar o grupo");
 
         Transform nameField = TableNameField(window);
         StyleDarkInput(nameField, "Nome da cena");
 
         RectTransform editRow = ButtonRow(window, "EditRow");
+        MoveTo(mainRow.Find("AddButton"), editRow, 0);
+        Transform addButton = CreateButton(editRow, "AddButton", "Nova cena");
         Transform renameButton = CreateButton(editRow, "RenameButton", "Renomear");
         Transform deleteButton = CreateButton(editRow, "DeleteButton", "Apagar");
-        StyleButton(renameButton, ButtonNormal, ButtonHighlighted, 44, 18, "Renomear");
-        StyleButton(deleteButton, DamageNormal, DamageHighlighted, 44, 18, "Apagar");
+        StyleButton(addButton, ButtonNormal, ButtonHighlighted, 44, 16, "Nova cena");
+        StyleButton(renameButton, ButtonNormal, ButtonHighlighted, 44, 16, "Renomear");
+        StyleButton(deleteButton, DamageNormal, DamageHighlighted, 44, 16, "Apagar");
+        MoveTo(viewButton, mainRow, 0);
 
-        Transform hint = CreateText(window, "Hint", "Os tokens dos jogadores vão junto. Os outros ficam na cena.", 14, false);
+        Transform hint = CreateText(window, "Hint", "Preparar: só você vai. Levar o grupo: os tokens dos jogadores vão junto.", 14, false);
         SecondaryText(hint, true);
 
         Transform[] order = { title, list, mainRow, nameField, editRow, hint };
         for (int i = 0; i < order.Length; i++) MoveTo(order[i], window, i);
 
+        RectTransform prepareBar = FindOrCreateChild(panelRoot, "PrepareBar", typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        StylePrepareBar(prepareBar);
+        Transform prepareText = CreateText(prepareBar, "PrepareText", "Preparando: Cripta. O grupo está em Vila.", 18, false);
+        Transform returnButton = CreateButton(prepareBar, "ReturnButton", "Voltar ao grupo");
+        StyleButton(returnButton, AccentNormal, AccentHighlighted, 40, 18, "Voltar ao grupo");
+        FixedWidth(returnButton, 170f);
+        MoveTo(prepareText, prepareBar, 0);
+        MoveTo(returnButton, prepareBar, 1);
+
+        WireClick(viewButton, new UnityAction(panel.ViewSelected));
+        WireClick(returnButton, new UnityAction(panel.ReturnToGroup));
         WireClick(addButton, new UnityAction(panel.AddScene));
         WireClick(goButton, new UnityAction(panel.GoToSelected));
         WireClick(renameButton, new UnityAction(panel.RenameSelected));
@@ -88,6 +103,10 @@ public static partial class UIStyleTool
         SetReference(panel, "itemTemplate", template);
         SetReference(panel, "hintLabel", hint.GetComponent<TMP_Text>());
         SetReference(panel, "nameField", nameField.GetComponent<TMP_InputField>());
+        SetReference(panel, "viewButton", viewButton.GetComponent<Button>());
+        SetReference(panel, "viewLabel", viewButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "prepareBar", prepareBar.gameObject);
+        SetReference(panel, "prepareLabel", prepareText.GetComponent<TMP_Text>());
         SetReference(panel, "goButton", goButton.GetComponent<Button>());
         SetReference(panel, "renameButton", renameButton.GetComponent<Button>());
         SetReference(panel, "deleteButton", deleteButton.GetComponent<Button>());
@@ -111,11 +130,42 @@ public static partial class UIStyleTool
         AddMasterOnly(toolbar, button.gameObject);
 
         RoundCorners(window);
+        RoundCorners(prepareBar);
         RoundCorners(button.transform);
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
         Debug.Log("UIStyleTool: cenas montadas.");
+    }
+
+    static void StylePrepareBar(RectTransform bar)
+    {
+        var image = bar.GetComponent<Image>();
+        Undo.RecordObject(image, "Aviso de preparo");
+        image.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+        image.type = Image.Type.Sliced;
+        image.color = WindowColor;
+        image.raycastTarget = true;
+
+        Undo.RecordObject(bar, "Aviso de preparo");
+        bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 0f);
+        bar.anchoredPosition = new Vector2(0f, 16f);
+        bar.localScale = Vector3.one;
+
+        var layout = bar.GetComponent<HorizontalLayoutGroup>();
+        Undo.RecordObject(layout, "Aviso de preparo");
+        layout.padding = new RectOffset(18, 8, 8, 8);
+        layout.spacing = 16f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        var fitter = bar.GetComponent<ContentSizeFitter>();
+        Undo.RecordObject(fitter, "Aviso de preparo");
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
     }
 
     static SceneListItem SceneItemTemplate(RectTransform content)

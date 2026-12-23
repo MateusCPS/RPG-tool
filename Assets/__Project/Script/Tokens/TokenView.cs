@@ -127,6 +127,11 @@ public class TokenView : MonoBehaviour
         Refresh();
     }
 
+    public void SetShown(bool shown)
+    {
+        foreach (Renderer part in GetComponentsInChildren<Renderer>(true)) part.forceRenderingOff = !shown;
+    }
+
     public void SetSelected(bool value)
     {
         selected = value;

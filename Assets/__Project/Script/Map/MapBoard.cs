@@ -39,6 +39,9 @@ public class MapBoard : MonoBehaviour
     public Texture Image => image;
     public event System.Action MapChanged; 
     public event System.Action CalibrationChanged; 
+    public event System.Action PreparingChanged;
+
+    public bool Preparing { get; private set; }
 
     public float PixelsPerCell => pixelsPerCell;
     public float CellSize => cellSize;
@@ -84,6 +87,13 @@ public class MapBoard : MonoBehaviour
         ClearSource();
         if (fullSize.x <= 0 || fullSize.y <= 0) fullSize = new Vector2Int(texture.width, texture.height);
         SetImage(texture, "", false, fullSize, false, fullSize);
+    }
+
+    public void SetPreparing(bool value)
+    {
+        if (Preparing == value) return;
+        Preparing = value;
+        PreparingChanged?.Invoke();
     }
 
     public void ResetToDefault()
