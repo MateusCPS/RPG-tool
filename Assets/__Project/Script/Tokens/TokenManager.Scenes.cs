@@ -74,6 +74,22 @@ public partial class TokenManager
                 if (tokenIds.Contains(scene.Tokens[i].Data.id)) Delete(scene.Tokens[i]);
     }
 
+    public TokenView FindOnScreen(string id) => FindIn(tokens, id);
+
+    public TokenView Find(string id)
+    {
+        TokenView found = FindIn(tokens, id);
+        for (int i = 0; found == null && i < offScreen.Count; i++) found = FindIn(offScreen[i].Tokens, id);
+        return found;
+    }
+
+    static TokenView FindIn(List<TokenView> list, string id)
+    {
+        foreach (TokenView token in list)
+            if (token.Data.id == id) return token;
+        return null;
+    }
+
     public SceneInPlay OffScreenSceneOf(TokenView token)
     {
         foreach (SceneInPlay scene in offScreen)

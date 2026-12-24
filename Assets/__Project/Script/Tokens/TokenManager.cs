@@ -36,6 +36,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     float turnFacing;
     bool combatActive;
     int round;
+    string actingId = "";
 
     struct MoveRecord
     {
@@ -244,6 +245,8 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         CombatChanged?.Invoke();
     }
 
+    public void SetActing(string tokenId) => actingId = tokenId;
+
     void ResetMovement()
     {
         moveHistory.Clear();
@@ -264,6 +267,14 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     bool CanTravel(ulong clientId, TokenData data, float distance) =>
         CombatRules.CanMove(combatActive, RoleOf(clientId), data.movedThisRound, distance, data.speed);
+
+    bool CanAct(ulong clientId, TokenData data) =>
+        CombatRules.CanAct(combatActive, RoleOf(clientId), data.id == actingId);
+
+    bool CanActLocally(TokenData data) =>
+        CombatRules.CanAct(combatActive, IsClientOnly ? TableRole.Player : TableRole.Master, data.id == actingId);
+
+    void WarnWaiting(TokenView token) => MoveRejected?.Invoke(token, MoveRejection.NotYourTurn);
 
     public void ChangeHp(TokenView token, int delta)
     {
@@ -348,7 +359,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     void OnDragPreviewRequested(NetworkToken net, Vector3 point, ulong sender)
     {
-        if (!CanMove(sender, net.View.Data)) return;
+        if (!CanMove(sender, net.View.Data) || !CanAct(sender, net.View.Data)) return;
         net.RelayDragPreview(point);
     }
 
@@ -397,6 +408,12 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             return;
         }
 
+        if (held != null)
+        {
+            UpdateHeld(device);
+            return;
+        }
+
         if (dragged == null) return;
 
         if (device.press.isPressed)
@@ -425,7 +442,8 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         TokenView found = FindTokenAt(point);
         if (found == null || !CanDragLocally(found.Data)) return;
         Select(found);
-        BeginTurn(found, true);
+        if (CanActLocally(found.Data)) BeginTurn(found, true);
+        else WarnWaiting(found);
     }
 
     static bool RightPressedThisFrame() => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
@@ -477,6 +495,12 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         if (!CanMove(sender, net.View.Data))
         {
             net.RejectMove(sender, MoveRejection.NotAllowed);
+            return;
+        }
+
+        if (!CanAct(sender, net.View.Data))
+        {
+            net.RejectMove(sender, MoveRejection.NotYourTurn);
             return;
         }
 
@@ -667,6 +691,12 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             return;
         }
 
+        if (!CanAct(sender, view.Data))
+        {
+            net.RejectMove(sender, MoveRejection.NotYourTurn);
+            return;
+        }
+
         if (!CanTravel(sender, view.Data, distance))
         {
             net.RejectMove(sender, MoveRejection.NoMovementLeft);
@@ -690,7 +720,8 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
         if (IsClientOnly)
         {
-            lastMoved[0].Network.RequestUndoMove();
+            if (CanActLocally(lastMoved[0].Data)) lastMoved[0].Network.RequestUndoMove();
+            else WarnWaiting(lastMoved[0]);
             return;
         }
 
@@ -702,7 +733,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     void TryUndoMove(TokenView token, ulong clientId)
     {
         int index = LastMoveOf(token);
-        if (index < 0 || !CanMove(clientId, token.Data)) return;
+        if (index < 0 || !CanMove(clientId, token.Data) || !CanAct(clientId, token.Data)) return;
 
         MoveRecord record = moveHistory[index];
         if (!CombatRules.CanUndoMove(RoleOf(clientId), record.MoverId == PlayerIdOf(clientId))) return;

@@ -94,4 +94,38 @@ public class PermissionRulesTests
     {
         Assert.IsTrue(PermissionRules.CanSeeToken(TableRole.Master, true));
     }
+
+    [Test]
+    public void CanRollDice_Player_ReturnsTrue()
+    {
+        Assert.IsTrue(PermissionRules.CanRollDice(TableRole.Player));
+    }
+
+    [Test]
+    public void CanRollDice_Spectator_ReturnsFalse()
+    {
+        Assert.IsFalse(PermissionRules.CanRollDice(TableRole.Spectator));
+    }
+
+    [Test]
+    public void CanRollInSecret_OnlyMaster_ReturnsTrue()
+    {
+        Assert.IsTrue(PermissionRules.CanRollInSecret(TableRole.Master));
+        Assert.IsFalse(PermissionRules.CanRollInSecret(TableRole.Player));
+    }
+
+    [TestCase(false, true, false, true)]
+    [TestCase(false, false, true, true)]
+    [TestCase(false, false, false, false)]
+    [TestCase(true, true, true, false)]
+    public void CanSeeInitiative_Player_SeesPartyAndWhatWasSeen(bool hidden, bool hasOwner, bool seen, bool expected)
+    {
+        Assert.AreEqual(expected, PermissionRules.CanSeeInitiative(TableRole.Player, hidden, hasOwner, seen));
+    }
+
+    [Test]
+    public void CanSeeInitiative_Master_SeesEverything()
+    {
+        Assert.IsTrue(PermissionRules.CanSeeInitiative(TableRole.Master, true, false, false));
+    }
 }

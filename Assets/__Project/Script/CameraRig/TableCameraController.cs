@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
@@ -29,6 +30,8 @@ public class TableCameraController : MonoBehaviour
     float targetSize;
     Vector2 zoomAnchor;
     bool smoothZooming;
+    Vector3 glideTarget;
+    bool gliding;
 
     static readonly Plane TablePlane = new Plane(Vector3.up, Vector3.zero);
 
@@ -56,6 +59,7 @@ public class TableCameraController : MonoBehaviour
         bool touched = Touchscreen.current != null && HandleTouch();
         if (!touched) HandleMouse();
         UpdateSmoothZoom();
+        UpdateGlide();
     }
 
     void LateUpdate()
@@ -75,13 +79,34 @@ public class TableCameraController : MonoBehaviour
             Pan(mouse.delta.ReadValue());
 
         float scroll = mouse.scroll.ReadValue().y;
-        if (scroll != 0f)
+        if (scroll != 0f && !IsPointerOverUI())
         {
             float factor = scroll > 0f ? 1f / scrollZoomFactor : scrollZoomFactor;
             targetSize = Mathf.Clamp(targetSize * factor, minSize, MaxZoom());
             zoomAnchor = mouse.position.ReadValue();
+            gliding = false;
             smoothZooming = true;
         }
+    }
+
+    static bool IsPointerOverUI() =>
+        EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+
+    public void CenterOn(Vector3 point)
+    {
+        glideTarget = new Vector3(point.x, transform.position.y, point.z);
+        gliding = true;
+    }
+
+    void UpdateGlide()
+    {
+        if (!gliding) return;
+
+        Vector3 before = transform.position;
+        float t = 1f - Mathf.Exp(-zoomSmoothness * Time.deltaTime);
+        transform.position = Vector3.Lerp(before, glideTarget, t);
+        ClampPosition();
+        gliding = (transform.position - before).sqrMagnitude > 1e-10f;
     }
 
     void UpdateSmoothZoom()
@@ -158,6 +183,7 @@ public class TableCameraController : MonoBehaviour
 
     void Pan(Vector2 screenDelta)
     {
+        gliding = false;
         float unitsPerPixel = 2f * cam.orthographicSize / cam.pixelHeight;
         Vector3 move = (transform.right * screenDelta.x + transform.up * screenDelta.y) * unitsPerPixel;
         transform.position -= move;
@@ -175,6 +201,7 @@ public class TableCameraController : MonoBehaviour
 
     public void FitToGrid()
     {
+        gliding = false;
         GetBounds(out Vector2 min, out Vector2 max);
         Vector2 center = (min + max) / 2f;
         transform.position = new Vector3(center.x, transform.position.y, center.y);

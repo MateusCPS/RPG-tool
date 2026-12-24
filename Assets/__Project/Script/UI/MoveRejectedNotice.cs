@@ -26,6 +26,10 @@ public class MoveRejectedNotice : MonoBehaviour
             float left = CombatRules.RemainingMovement(token.Data.movedThisRound, token.Data.speed);
             noticeText.text = $"Movimento maior que o deslocamento: restam {left:0.#} m nesta rodada";
         }
+        else if (reason == MoveRejection.NotYourTurn)
+        {
+            noticeText.text = $"Espere a vez de {token.Data.displayName} para mexer neste token";
+        }
         else
         {
             noticeText.text = $"Você não pode mover {token.Data.displayName}";

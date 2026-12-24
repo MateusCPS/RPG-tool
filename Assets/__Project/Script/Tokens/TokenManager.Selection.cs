@@ -14,6 +14,8 @@ public partial class TokenManager
     Vector3 boxStart;
     Vector3 boxEnd;
     Vector3 grabbedAt;
+    TokenView held;
+    Vector3 heldAt;
 
     // Avisa quando a seleção muda (o botão Apagar usa).
     public event Action SelectionChanged;
@@ -71,7 +73,8 @@ public partial class TokenManager
         bool adding = CanSelectMany && CtrlPressed();
         if (!adding && selection.Count == 1 && CanDragLocally(Selected.Data) && Selected.IsOnFacingHandle(point))
         {
-            BeginTurn(Selected, false);
+            if (CanActLocally(Selected.Data)) BeginTurn(Selected, false);
+            else WarnWaiting(Selected);
             return;
         }
 
@@ -90,7 +93,38 @@ public partial class TokenManager
         {
             if (CanSelectMany) BeginBox(point);
         }
-        else if (CanDragLocally(found.Data)) BeginDrag(found, point);
+        else if (CanDragLocally(found.Data)) GrabOrHold(found, point);
+    }
+
+    void GrabOrHold(TokenView token, Vector3 point)
+    {
+        if (CanActLocally(token.Data))
+        {
+            BeginDrag(token, point);
+            return;
+        }
+
+        held = token;
+        heldAt = point;
+    }
+
+    void UpdateHeld(Pointer device)
+    {
+        if (!device.press.isPressed)
+        {
+            held = null;
+            return;
+        }
+
+        if (!pointer.HasPoint || IsClick(pointer.WorldPoint - heldAt)) return;
+        WarnWaiting(held);
+        held = null;
+    }
+
+    bool IsClick(Vector3 moved)
+    {
+        float tolerance = grid.CellSize * ClickTolerance;
+        return moved.x * moved.x + moved.z * moved.z < tolerance * tolerance;
     }
 
     static bool CtrlPressed() => Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
@@ -209,9 +243,7 @@ public partial class TokenManager
 
     void EndGroupDrag()
     {
-        Vector3 moved = dragged.transform.position - grabbedAt;
-        float tolerance = grid.CellSize * ClickTolerance;
-        bool clicked = moved.x * moved.x + moved.z * moved.z < tolerance * tolerance;
+        bool clicked = IsClick(dragged.transform.position - grabbedAt);
 
         if (!clicked)
         {

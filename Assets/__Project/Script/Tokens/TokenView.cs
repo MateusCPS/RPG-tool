@@ -236,18 +236,20 @@ public class TokenView : MonoBehaviour
         facingMarker.localScale = new Vector3(width, 1f, length);
     }
 
-    static string Initial(string name)
+    public static string Initial(string name)
     {
         string trimmed = name.Trim();
         return trimmed.Length > 0 ? char.ToUpperInvariant(trimmed[0]).ToString() : "?";
     }
 
-    Color PlaceholderColor(string name)
+    Color PlaceholderColor(string name) =>
+        Color.HSVToRGB(PlaceholderHue(name), placeholderSaturation, placeholderBrightness);
+
+    public static float PlaceholderHue(string name)
     {
         uint hash = 2166136261;
         foreach (char c in name) hash = (hash ^ c) * 16777619;
-        float hue = (hash % 360) / 360f;
-        return Color.HSVToRGB(hue, placeholderSaturation, placeholderBrightness);
+        return (hash % 360) / 360f;
     }
 
     public void ShowRemoteDrag(Vector3 point)
