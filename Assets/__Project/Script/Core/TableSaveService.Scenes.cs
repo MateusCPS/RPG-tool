@@ -233,6 +233,8 @@ public partial class TableSaveService
         current.GridVisible = grid.Visible;
         current.CombatActive = tokens.CombatActive;
         current.Round = tokens.Round;
+        current.Initiative = initiative.Capture();
+        current.TurnId = initiative.TurnId;
 
         MapRecord main = SceneRules.EnsureActive(current);
         CaptureScreen(SceneRules.Find(current, viewedId) ?? main);
@@ -317,6 +319,7 @@ public partial class TableSaveService
         grid.SetVisible(table.GridVisible);
         tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
         tokens.ApplyCombat(table.CombatActive, table.Round);
+        initiative.Restore(table.Initiative, table.TurnId);
 
         MapRecord scene = SceneRules.Active(table);
         if (scene != null) scene.InPlay = true;

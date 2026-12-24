@@ -12,6 +12,7 @@ public partial class TableSaveService : MonoBehaviour
     [SerializeField] ImageService images;
     [SerializeField] PlayerRoster roster;
     [SerializeField] MapFog fog;
+    [SerializeField] InitiativeSync initiative;
     [SerializeField] float autosaveSeconds = 120f;
     [SerializeField] int tokenImageMaxSize = 512;
     [SerializeField] int thumbnailMaxSize = 256;

@@ -53,6 +53,30 @@ public class CombatRulesTests
     }
 
     [Test]
+    public void CanAct_OutOfCombat_ReturnsTrue()
+    {
+        Assert.IsTrue(CombatRules.CanAct(false, TableRole.Player, false));
+    }
+
+    [Test]
+    public void CanAct_PlayerOnTurn_ReturnsTrue()
+    {
+        Assert.IsTrue(CombatRules.CanAct(true, TableRole.Player, true));
+    }
+
+    [Test]
+    public void CanAct_PlayerOutOfTurn_ReturnsFalse()
+    {
+        Assert.IsFalse(CombatRules.CanAct(true, TableRole.Player, false));
+    }
+
+    [Test]
+    public void CanAct_MasterOutOfTurn_ReturnsTrue()
+    {
+        Assert.IsTrue(CombatRules.CanAct(true, TableRole.Master, false));
+    }
+
+    [Test]
     public void CanUndoMove_MasterNotMover_ReturnsTrue()
     {
         Assert.IsTrue(CombatRules.CanUndoMove(TableRole.Master, false));

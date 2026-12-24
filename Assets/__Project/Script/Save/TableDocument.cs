@@ -12,6 +12,8 @@ public class TableDocument
     public bool GridVisible = true;
     public bool CombatActive;
     public int Round;
+    public List<InitiativeRecord> Initiative = new List<InitiativeRecord>();
+    public string TurnId = "";
     public string ActiveMapId = "";
     public List<MapRecord> Maps = new List<MapRecord>(); 
 }

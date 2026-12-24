@@ -19,6 +19,9 @@ public class TableSerializerTests
         map.Tokens.Add(new TokenRecord { Name = "Goblin", Size = 1, Hidden = true });
         table.Maps.Add(map);
         table.ActiveMapId = map.Id;
+        table.Initiative.Add(new InitiativeRecord { TokenId = map.Tokens[1].Id, Value = 17 });
+        table.Initiative.Add(new InitiativeRecord { TokenId = map.Tokens[0].Id, Value = -2 });
+        table.TurnId = map.Tokens[0].Id;
         return table;
     }
 
@@ -124,5 +127,25 @@ public class TableSerializerTests
     public void FromJson_UnknownField_IsIgnored()
     {
         Assert.DoesNotThrow(() => TableSerializer.FromJson("{\"format\": 1, \"campoDoFuturo\": 123}"));
+    }
+
+    [Test]
+    public void ToJson_FromJson_KeepsInitiative()
+    {
+        TableDocument table = SampleTable();
+        TableDocument loaded = TableSerializer.FromJson(TableSerializer.ToJson(table));
+        Assert.AreEqual(2, loaded.Initiative.Count);
+        Assert.AreEqual(table.Maps[0].Tokens[1].Id, loaded.Initiative[0].TokenId);
+        Assert.AreEqual(17, loaded.Initiative[0].Value);
+        Assert.AreEqual(-2, loaded.Initiative[1].Value);
+        Assert.AreEqual(table.TurnId, loaded.TurnId);
+    }
+
+    [Test]
+    public void FromJson_FileWithoutInitiative_OpensWithEmptyOrder()
+    {
+        TableDocument table = TableSerializer.FromJson("{\"format\": 2, \"combatActive\": true, \"round\": 3}");
+        Assert.AreEqual(0, table.Initiative.Count);
+        Assert.AreEqual("", table.TurnId);
     }
 }
