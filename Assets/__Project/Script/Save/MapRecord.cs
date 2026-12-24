@@ -4,6 +4,7 @@ public class MapRecord
 {
     public string Id = Guid.NewGuid().ToString();
     public string Name = "Mapa";
+    public bool InPlay;
     public string ImageHash = "";
     public string ThumbHash = "";
     public float PixelsPerCell = 70f;

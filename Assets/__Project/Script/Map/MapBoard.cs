@@ -34,6 +34,7 @@ public class MapBoard : MonoBehaviour
 
     public Vector2 SizeInMeters { get; private set; }
     public byte[] ImageBytes { get; private set; }
+    public string ImageHash { get; private set; } = "";
     public byte[] PreviewBytes { get; private set; }
     public Vector2Int PixelSize => pixelSize;
     public Texture Image => image;
@@ -139,6 +140,7 @@ public class MapBoard : MonoBehaviour
     void ClearSource()
     {
         ImageBytes = null;
+        ImageHash = "";
         PreviewBytes = null;
         DropSource();
     }
@@ -168,6 +170,7 @@ public class MapBoard : MonoBehaviour
         DropSource();
         source = full;
         ImageBytes = saveBytes;
+        ImageHash = ImageService.HashOf(saveBytes);
         PreviewBytes = ImageLoader.EncodeJpg(preview);
         SetImage(preview, fileName, true, originalSize, true, size);
         return true;

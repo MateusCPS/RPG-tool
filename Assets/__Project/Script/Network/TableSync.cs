@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 using Unity.Collections;
@@ -9,33 +10,32 @@ public class TableSync : NetworkBehaviour
     [SerializeField] MapBoard map;
     [SerializeField] ImageService images;
     [SerializeField] MapTiles tiles;
+    [SerializeField] TokenVisibility visibility;
 
     readonly NetworkVariable<TableState> state = new NetworkVariable<TableState>();
-    readonly NetworkVariable<MapTileSet> tileSet = new NetworkVariable<MapTileSet>();
-    string mapHash = "";
-    string previewHash = "";
-    Vector2Int mapSize;
-    float pixelsPerCell;
-    Vector2 offsetPixels;
-    MapTileSet tilesInPlay;
+    readonly SceneStates<MapState> maps = new SceneStates<MapState>();
+    readonly HashSet<string> mapsInPlay = new HashSet<string>();
+    MapState shown = new MapState();
     string appliedMapHash = "";
     string previewShownFor;
     string tilesAppliedFor;
 
     void OnEnable()
     {
-        map.MapChanged += OnMapChanged;
-        map.CalibrationChanged += OnCalibrationChanged;
+        map.MapChanged += OnScreenChanged;
+        map.CalibrationChanged += OnScreenChanged;
         map.PreparingChanged += OnPreparingChanged;
-        tiles.TilesReady += OnTilesReady;
+        tiles.TilesReady += OnScreenChanged;
+        visibility.Checked += OnVisibilityChecked;
     }
 
     void OnDisable()
     {
-        map.MapChanged -= OnMapChanged;
-        map.CalibrationChanged -= OnCalibrationChanged;
+        map.MapChanged -= OnScreenChanged;
+        map.CalibrationChanged -= OnScreenChanged;
         map.PreparingChanged -= OnPreparingChanged;
-        tiles.TilesReady -= OnTilesReady;
+        tiles.TilesReady -= OnScreenChanged;
+        visibility.Checked -= OnVisibilityChecked;
     }
 
     public override void OnNetworkSpawn()
@@ -45,19 +45,16 @@ public class TableSync : NetworkBehaviour
             tokens.ModeChanged += Publish;
             tokens.CombatChanged += Publish;
             grid.VisibilityChanged += Publish;
+            NetworkManager.OnClientDisconnectCallback += maps.Forget;
             state.Value = CurrentState();
-            tileSet.Value = tilesInPlay;
             return;
         }
 
         state.OnValueChanged += OnStateChanged;
-        tileSet.OnValueChanged += OnTileSetChanged;
-        appliedMapHash = null;
-        previewShownFor = null;
-        tilesAppliedFor = null;
-        Apply(state.Value);
+        ForgetShown();
+        ApplySettings(state.Value);
+        AskMapRpc();
     }
-
 
     public override void OnNetworkDespawn()
     {
@@ -66,61 +63,16 @@ public class TableSync : NetworkBehaviour
             tokens.ModeChanged -= Publish;
             tokens.CombatChanged -= Publish;
             grid.VisibilityChanged -= Publish;
+            NetworkManager.OnClientDisconnectCallback -= maps.Forget;
+            maps.ForgetAll();
             return;
         }
 
         state.OnValueChanged -= OnStateChanged;
-        tileSet.OnValueChanged -= OnTileSetChanged;
-        appliedMapHash = null;
-        previewShownFor = null;
-        tilesAppliedFor = null;
+        ForgetShown();
         tiles.Clear();
         map.ResetToDefault();
         tokens.ApplyCombat(false, 0);
-    }
-
-    void OnMapChanged()
-    {
-        if (map.Preparing) return;
-
-        if (map.ImageBytes != null && map.PreviewBytes != null)
-        {
-            mapHash = ImageService.HashOf(map.ImageBytes);
-            previewHash = images.Register(map.PreviewBytes);
-            mapSize = map.PixelSize;
-        }
-        else
-        {
-            mapHash = "";
-            previewHash = "";
-            mapSize = Vector2Int.zero;
-        }
-
-        pixelsPerCell = map.PixelsPerCell;
-        offsetPixels = map.OffsetPixels;
-        SetTiles(new MapTileSet());
-        Publish();
-    }
-
-    void OnCalibrationChanged()
-    {
-        if (map.Preparing) return;
-        pixelsPerCell = map.PixelsPerCell;
-        offsetPixels = map.OffsetPixels;
-        Publish();
-    }
-
-    void OnPreparingChanged()
-    {
-        if (map.Preparing) return;
-        OnMapChanged();
-        if (!tiles.IsCutting) OnTilesReady();
-    }
-
-    void SetTiles(MapTileSet set)
-    {
-        tilesInPlay = set;
-        if (IsSpawned && IsServer) tileSet.Value = set;
     }
 
     void Publish()
@@ -128,55 +80,116 @@ public class TableSync : NetworkBehaviour
         if (IsSpawned && IsServer) state.Value = CurrentState();
     }
 
-    TableState CurrentState()
+    TableState CurrentState() => new TableState
     {
-        var table = new TableState
+        Mode = (int)tokens.Mode,
+        GridVisible = grid.Visible,
+        CombatActive = tokens.CombatActive,
+        Round = tokens.Round
+    };
+
+    void OnScreenChanged()
+    {
+        if (!map.Preparing) KeepScreen();
+    }
+
+    void OnPreparingChanged()
+    {
+        if (map.Preparing) tiles.FinishCutting();
+        KeepScreen();
+    }
+
+    void KeepScreen()
+    {
+        if (!tokens.CanManageTokens) return;
+        maps.Set(tokens.ScreenSceneId, ReadScreen());
+        visibility.MarkDirty();
+    }
+
+    MapState ReadScreen()
+    {
+        var screen = new MapState
         {
-            Mode = (int)tokens.Mode,
-            GridVisible = grid.Visible,
-            PixelsPerCell = pixelsPerCell,
-            OffsetX = offsetPixels.x,
-            OffsetY = offsetPixels.y,
-            MapWidth = mapSize.x,
-            MapHeight = mapSize.y,
-            CombatActive = tokens.CombatActive,
-            Round = tokens.Round
+            PixelsPerCell = map.PixelsPerCell,
+            OffsetX = map.OffsetPixels.x,
+            OffsetY = map.OffsetPixels.y
         };
-        table.MapHash.CopyFromTruncated(mapHash);
-        table.MapPreviewHash.CopyFromTruncated(previewHash);
-        return table;
+        if (map.ImageBytes == null || map.PreviewBytes == null) return screen;
+
+        screen.Hash.CopyFromTruncated(map.ImageHash);
+        screen.PreviewHash.CopyFromTruncated(images.Register(map.PreviewBytes));
+        screen.Width = map.PixelSize.x;
+        screen.Height = map.PixelSize.y;
+        if (tiles.TryGetReady(map.ImageHash, out string[] ready)) screen.Tiles = TileSetOf(map.ImageHash, ready);
+        return screen;
     }
 
-    void OnTilesReady()
+    MapTileSet TileSetOf(string mapHash, string[] hashes)
     {
-        if (mapHash.Length == 0 || tiles.Layout == null || tiles.Hashes == null) return;
-
-        var set = new MapTileSet { TileSize = tiles.Layout.TileSize };
+        var set = new MapTileSet { TileSize = tiles.TileSize };
         set.MapHash.CopyFromTruncated(mapHash);
-        if (set.Hashes.CopyFrom(string.Join(MapTileSet.Separator.ToString(), tiles.Hashes)) != CopyError.None)
-        {
-            Debug.LogError($"O mapa tem ladrilhos demais para enviar ({tiles.Hashes.Count}).");
-            return;
-        }
+        if (set.Hashes.CopyFrom(string.Join(MapTileSet.Separator.ToString(), hashes)) == CopyError.None) return set;
 
-        SetTiles(set);
+        Debug.LogError($"O mapa tem ladrilhos demais para enviar ({hashes.Length}).");
+        return new MapTileSet();
     }
 
-    void OnStateChanged(TableState previous, TableState current)
+    void OnVisibilityChecked()
     {
-        Apply(current);
+        if (tokens.IsInPlay(tokens.ScreenSceneId) && !maps.Has(tokens.ScreenSceneId))
+            maps.Set(tokens.ScreenSceneId, ReadScreen());
+
+        maps.KeepOnly(tokens.IsInPlay);
+        mapsInPlay.Clear();
+        foreach (MapState scene in maps.All) mapsInPlay.Add(scene.Hash.ToString());
+        tiles.KeepOnly(mapsInPlay);
+
+        if (!IsSpawned || !IsServer) return;
+
+        IReadOnlyList<ulong> clients = NetworkManager.ConnectedClientsIds;
+        for (int i = 0; i < clients.Count; i++)
+            if (maps.TryTakeUnsent(clients[i], visibility.SceneOf(clients[i]), out MapState scene))
+                ShowMapRpc(scene, RpcTarget.Single(clients[i], RpcTargetUse.Temp));
     }
 
-    void Apply(TableState table)
+    [Rpc(SendTo.Server)]
+    void AskMapRpc(RpcParams rpcParams = default)
     {
-        string hash = table.MapHash.ToString();
+        maps.Ask(rpcParams.Receive.SenderClientId);
+        visibility.MarkDirty();
+    }
+
+    [Rpc(SendTo.SpecifiedInParams)]
+    void ShowMapRpc(MapState scene, RpcParams rpcParams) => Apply(scene);
+
+    void OnStateChanged(TableState previous, TableState current) => ApplySettings(current);
+
+    void ApplySettings(TableState table)
+    {
+        grid.SetVisible(table.GridVisible);
+        tokens.SetMode((TokenManager.MovementMode)table.Mode);
+        tokens.ApplyCombat(table.CombatActive, table.Round);
+    }
+
+    void ForgetShown()
+    {
+        shown = new MapState();
+        appliedMapHash = null;
+        previewShownFor = null;
+        tilesAppliedFor = null;
+    }
+
+    void Apply(MapState scene)
+    {
+        shown = scene;
+        string hash = scene.Hash.ToString();
         if (hash != appliedMapHash)
         {
             appliedMapHash = hash;
             previewShownFor = null;
             tilesAppliedFor = null;
             tiles.Clear();
-            string preview = table.MapPreviewHash.ToString();
+            string preview = scene.PreviewHash.ToString();
             if (preview.Length > 0)
             {
                 images.Get(preview, texture => OnMapPreviewReady(hash, texture));
@@ -184,43 +197,32 @@ public class TableSync : NetworkBehaviour
             }
             map.ResetToDefault();
         }
-        ApplySettings(table);
+        ApplyCalibration();
+        TryApplyTiles();
     }
 
     void OnMapPreviewReady(string hash, Texture2D texture)
     {
         if (hash != appliedMapHash || texture == null) return;
+        if (previewShownFor == hash) return;
 
-        TableState table = state.Value;
-        map.SetPreview(texture, new Vector2Int(table.MapWidth, table.MapHeight));
+        ApplyCalibration();
+        map.SetPreview(texture, new Vector2Int(shown.Width, shown.Height));
         previewShownFor = hash;
-        ApplySettings(table);
         TryApplyTiles();
     }
 
-    void OnTileSetChanged(MapTileSet previous, MapTileSet current)
-    {
-        TryApplyTiles();
-    }
+    void ApplyCalibration() => map.SetCalibration(shown.PixelsPerCell, new Vector2(shown.OffsetX, shown.OffsetY));
 
     void TryApplyTiles()
     {
-        MapTileSet set = tileSet.Value;
+        MapTileSet set = shown.Tiles;
         string forMap = set.MapHash.ToString();
         if (forMap.Length == 0 || forMap != appliedMapHash) return;
         if (previewShownFor != forMap || tilesAppliedFor == forMap) return;
 
-        TableState table = state.Value;
         string[] hashes = set.Hashes.ToString().Split(MapTileSet.Separator);
         tilesAppliedFor = forMap;
-        tiles.UseRemote(table.MapWidth, table.MapHeight, set.TileSize, hashes);
-    }
-
-    void ApplySettings(TableState table)
-    {
-        map.SetCalibration(table.PixelsPerCell, new Vector2(table.OffsetX, table.OffsetY));
-        grid.SetVisible(table.GridVisible);
-        tokens.SetMode((TokenManager.MovementMode)table.Mode);
-        tokens.ApplyCombat(table.CombatActive, table.Round);
+        tiles.UseRemote(shown.Width, shown.Height, set.TileSize, hashes);
     }
 }

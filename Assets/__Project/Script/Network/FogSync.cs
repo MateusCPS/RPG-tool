@@ -1,53 +1,80 @@
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 public class FogSync : NetworkBehaviour
 {
     [SerializeField] MapFog fog;
+    [SerializeField] TokenManager tokens;
+    [SerializeField] TokenVisibility visibility;
 
-    readonly NetworkVariable<FogPaintState> state = new NetworkVariable<FogPaintState>(new FogPaintState());
-    FogPaintState inPlay = new FogPaintState();
+    readonly SceneStates<FogPaintState> scenes = new SceneStates<FogPaintState>();
 
-    void OnEnable() => fog.Committed += OnCommitted;
-    void OnDisable() => fog.Committed -= OnCommitted;
+    void OnEnable()
+    {
+        fog.Committed += OnCommitted;
+        visibility.Checked += OnVisibilityChecked;
+    }
+
+    void OnDisable()
+    {
+        fog.Committed -= OnCommitted;
+        visibility.Checked -= OnVisibilityChecked;
+    }
 
     public override void OnNetworkSpawn()
     {
-        if (IsServer)
-        {
-            OnCommitted();
-            state.Value = inPlay;
-            return;
-        }
-
-        state.OnValueChanged += OnStateChanged;
-        Apply(state.Value);
+        if (IsServer) NetworkManager.OnClientDisconnectCallback += scenes.Forget;
+        else AskVisionRpc();
     }
 
     public override void OnNetworkDespawn()
     {
-        if (IsServer) return;
+        if (IsServer)
+        {
+            NetworkManager.OnClientDisconnectCallback -= scenes.Forget;
+            scenes.ForgetAll();
+            return;
+        }
 
-        state.OnValueChanged -= OnStateChanged;
         fog.ApplyRemote(TimeOfDay.Day, Array.Empty<byte>());
-    }
-
-    void OnStateChanged(FogPaintState previous, FogPaintState current) => Apply(current);
-
-    void Apply(FogPaintState current)
-    {
-        if (current == null) return;
-        fog.ApplyRemote((TimeOfDay)current.Time, current.Packed);
     }
 
     void OnCommitted()
     {
-        if (fog.Preparing) return;
+        if (fog.Preparing || !tokens.CanManageTokens) return;
+        scenes.Set(tokens.ScreenSceneId, ReadScreen());
+    }
 
+    FogPaintState ReadScreen()
+    {
         var packed = new byte[fog.PackedLength];
         if (!fog.PackPainted(packed)) packed = Array.Empty<byte>();
-        inPlay = new FogPaintState { Time = (byte)fog.TimeOfDay, Packed = packed };
-        if (IsSpawned && IsServer) state.Value = inPlay;
+        return new FogPaintState { Time = (byte)fog.TimeOfDay, Packed = packed };
     }
+
+    void OnVisibilityChecked()
+    {
+        if (tokens.IsInPlay(tokens.ScreenSceneId) && !scenes.Has(tokens.ScreenSceneId))
+            scenes.Set(tokens.ScreenSceneId, ReadScreen());
+        scenes.KeepOnly(tokens.IsInPlay);
+
+        if (!IsSpawned || !IsServer) return;
+
+        IReadOnlyList<ulong> clients = NetworkManager.ConnectedClientsIds;
+        for (int i = 0; i < clients.Count; i++)
+            if (scenes.TryTakeUnsent(clients[i], visibility.SceneOf(clients[i]), out FogPaintState scene))
+                ShowVisionRpc(scene, RpcTarget.Single(clients[i], RpcTargetUse.Temp));
+    }
+
+    [Rpc(SendTo.Server)]
+    void AskVisionRpc(RpcParams rpcParams = default)
+    {
+        scenes.Ask(rpcParams.Receive.SenderClientId);
+        visibility.MarkDirty();
+    }
+
+    [Rpc(SendTo.SpecifiedInParams)]
+    void ShowVisionRpc(FogPaintState scene, RpcParams rpcParams) => fog.ApplyRemote((TimeOfDay)scene.Time, scene.Packed);
 }

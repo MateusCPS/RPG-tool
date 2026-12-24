@@ -14,7 +14,7 @@ public class MapFog : MonoBehaviour
     [SerializeField] float defaultAngle = 120f;
     [SerializeField] float defaultRange = 18f;
 
-    byte[] pendingPacked;
+    byte[] remotePacked;
     bool strokeChanged;
     byte[] strokeBefore;
     readonly List<byte[]> undo = new List<byte[]>();
@@ -79,12 +79,12 @@ public class MapFog : MonoBehaviour
         if (loadedHere)
         {
             ClearPainted();
-            pendingPacked = null;
+            remotePacked = null;
             undo.Clear();
         }
-        else if (pendingPacked != null)
+        else if (remotePacked != null)
         {
-            TryApplyPacked(pendingPacked);
+            TryApplyPacked(remotePacked);
         }
 
         NotifyChanged();
@@ -272,7 +272,8 @@ public class MapFog : MonoBehaviour
     public void ApplyRemote(TimeOfDay time, byte[] packed)
     {
         TimeOfDay = time;
-        pendingPacked = TryApplyPacked(packed) ? null : packed;
+        remotePacked = packed;
+        TryApplyPacked(packed);
         NotifyChanged();
         if (logChanges) LogState();
     }

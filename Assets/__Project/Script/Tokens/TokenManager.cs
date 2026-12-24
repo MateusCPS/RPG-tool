@@ -25,7 +25,6 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     [SerializeField] TokenVisibility visibility;
 
     readonly List<TokenView> tokens = new List<TokenView>();
-    SceneInPlay away;
     IMovementRule rule;
     TokenView dragged;
     Vector3 grabOffset;
@@ -59,7 +58,6 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     public Vector3 DragStart => dragStart;
     public IMovementRule Rule => rule;
     public IReadOnlyList<TokenView> Tokens => tokens;
-    public SceneInPlay Away => away;
 
     bool IsClientOnly => network.IsListening && !network.IsServer;
 
@@ -174,46 +172,8 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         dragged = null;
         followers.Clear();
         CancelBox();
+        ClearMarks();
         for (int i = tokens.Count - 1; i >= 0; i--) Delete(tokens[i]);
-    }
-
-    public void SendGroupAway(SceneVision vision)
-    {
-        if (IsClientOnly || away != null) return;
-
-        CancelLocalActions();
-        away = new SceneInPlay(new GridArea(grid), vision);
-        away.Rule = CreateRule(away.Area);
-        foreach (TokenView token in tokens)
-        {
-            token.SetShown(false);
-            away.Tokens.Add(token);
-        }
-        tokens.Clear();
-        TokenListChanged?.Invoke();
-    }
-
-    public void BringGroupBack()
-    {
-        if (away == null) return;
-
-        ClearMarks();
-        foreach (TokenView token in away.Tokens)
-        {
-            token.SetShown(true);
-            tokens.Add(token);
-        }
-        away = null;
-        TokenListChanged?.Invoke();
-    }
-
-    public void ClearAway()
-    {
-        if (IsClientOnly || away == null) return;
-        ClearMarks();
-        for (int i = away.Tokens.Count - 1; i >= 0; i--) Delete(away.Tokens[i]);
-        away = null;
-        TokenListChanged?.Invoke();
     }
 
     void CancelLocalActions()
@@ -235,26 +195,17 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         Select(null);
     }
 
-    IMovementRule RuleOf(TokenView token) => away != null && away.Tokens.Contains(token) ? away.Rule : rule;
-
     IMovementRule CreateRule(IGridArea area)
     {
         if (mode == MovementMode.Grip) return new GridMovementRule(area);
         return new FreeMovementRule(area);
     }
 
-    List<TokenView> AllTokens()
-    {
-        var all = new List<TokenView>(tokens);
-        if (away != null) all.AddRange(away.Tokens);
-        return all;
-    }
-
     public void SetMode(MovementMode newMode)
     {
         mode = newMode;
         rule = CreateRule(grid);
-        if (away != null) away.Rule = CreateRule(away.Area);
+        foreach (SceneInPlay scene in offScreen) scene.Rule = CreateRule(scene.Area);
 
         foreach (TokenView token in AllTokens())
         {
@@ -624,7 +575,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
 
     void Forget(TokenView token)
     {
-        if (!tokens.Remove(token)) away?.Tokens.Remove(token);
+        if (!tokens.Remove(token)) OffScreenSceneOf(token)?.Tokens.Remove(token);
         TokenListChanged?.Invoke();
         token.Network.MoveRequested -= OnMoveRequested;
         token.Network.HpChangeRequested -= OnHpChangeRequested;
@@ -667,7 +618,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
             Destroy(view.gameObject);
         }
         ClearMarks();
-        away = null;
+        offScreen.Clear();
     }
 
     void OnClientStopped(bool wasHost) => PermissionsChanged?.Invoke();

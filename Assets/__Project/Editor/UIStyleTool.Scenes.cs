@@ -15,9 +15,12 @@ public static partial class UIStyleTool
         Canvas canvas = canvasObject != null ? canvasObject.GetComponent<Canvas>() : null;
         var saves = Object.FindAnyObjectByType<TableSaveService>(FindObjectsInactive.Include);
         var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
-        if (canvas == null || saves == null || tokens == null)
+        var tableSync = Object.FindAnyObjectByType<TableSync>(FindObjectsInactive.Include);
+        var fogSync = Object.FindAnyObjectByType<FogSync>(FindObjectsInactive.Include);
+        var visibility = Object.FindAnyObjectByType<TokenVisibility>(FindObjectsInactive.Include);
+        if (canvas == null || saves == null || tokens == null || tableSync == null || fogSync == null || visibility == null)
         {
-            Debug.LogError("UIStyleTool: Canvas, TableSaveService ou TokenManager não encontrados.");
+            Debug.LogError("UIStyleTool: Canvas, TableSaveService, TokenManager, TableSync, FogSync ou TokenVisibility não encontrados.");
             return;
         }
 
@@ -61,6 +64,10 @@ public static partial class UIStyleTool
         StyleButton(viewButton, ButtonNormal, ButtonHighlighted, 44, 18, "Preparar");
         StyleButton(goButton, AccentNormal, AccentHighlighted, 44, 18, "Levar o grupo");
 
+        RectTransform takeRow = ButtonRow(window, "TakeRow");
+        Transform takeButton = CreateButton(takeRow, "TakeButton", "Levar escolhidos");
+        StyleButton(takeButton, ButtonNormal, ButtonHighlighted, 44, 18, "Levar escolhidos");
+
         Transform nameField = TableNameField(window);
         StyleDarkInput(nameField, "Nome da cena");
 
@@ -77,7 +84,7 @@ public static partial class UIStyleTool
         Transform hint = CreateText(window, "Hint", "Preparar: só você vai. Levar o grupo: os tokens dos jogadores vão junto.", 14, false);
         SecondaryText(hint, true);
 
-        Transform[] order = { title, list, mainRow, nameField, editRow, hint };
+        Transform[] order = { title, list, mainRow, takeRow, nameField, editRow, hint };
         for (int i = 0; i < order.Length; i++) MoveTo(order[i], window, i);
 
         RectTransform prepareBar = FindOrCreateChild(panelRoot, "PrepareBar", typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
@@ -85,7 +92,8 @@ public static partial class UIStyleTool
         Transform prepareText = CreateText(prepareBar, "PrepareText", "Preparando: Cripta. O grupo está em Vila.", 18, false);
         Transform returnButton = CreateButton(prepareBar, "ReturnButton", "Voltar ao grupo");
         StyleButton(returnButton, AccentNormal, AccentHighlighted, 40, 18, "Voltar ao grupo");
-        FixedWidth(returnButton, 170f);
+        FixedWidth(returnButton, 210f);
+        returnButton.GetComponentInChildren<TMP_Text>(true).overflowMode = TextOverflowModes.Ellipsis;
         MoveTo(prepareText, prepareBar, 0);
         MoveTo(returnButton, prepareBar, 1);
 
@@ -93,8 +101,13 @@ public static partial class UIStyleTool
         WireClick(returnButton, new UnityAction(panel.ReturnToGroup));
         WireClick(addButton, new UnityAction(panel.AddScene));
         WireClick(goButton, new UnityAction(panel.GoToSelected));
+        WireClick(takeButton, new UnityAction(panel.TakeSelected));
         WireClick(renameButton, new UnityAction(panel.RenameSelected));
         WireClick(deleteButton, new UnityAction(panel.DeleteSelected));
+
+        SetReference(tableSync, "visibility", visibility);
+        SetReference(fogSync, "visibility", visibility);
+        SetReference(fogSync, "tokens", tokens);
 
         SetReference(panel, "tokens", tokens);
         SetReference(panel, "saves", saves);
@@ -108,6 +121,9 @@ public static partial class UIStyleTool
         SetReference(panel, "prepareBar", prepareBar.gameObject);
         SetReference(panel, "prepareLabel", prepareText.GetComponent<TMP_Text>());
         SetReference(panel, "goButton", goButton.GetComponent<Button>());
+        SetReference(panel, "takeButton", takeButton.GetComponent<Button>());
+        SetReference(panel, "takeLabel", takeButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(panel, "returnLabel", returnButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(panel, "renameButton", renameButton.GetComponent<Button>());
         SetReference(panel, "deleteButton", deleteButton.GetComponent<Button>());
         SetReference(panel, "deleteLabel", deleteButton.GetComponentInChildren<TMP_Text>(true));

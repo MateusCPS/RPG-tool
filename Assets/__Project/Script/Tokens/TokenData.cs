@@ -17,6 +17,7 @@ public class TokenData
     public float visionNear = TokenVision.UseDefault;
     public float visionAngle = TokenVision.UseDefault;
     public float visionRange = TokenVision.UseDefault;
+    public int arrival;
 
     public Vector3 Position
     {
