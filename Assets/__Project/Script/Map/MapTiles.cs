@@ -37,16 +37,15 @@ public class MapTiles : MonoBehaviour
     Texture2D cutBuffer;
     int nextToCut;
     int generation;
-    bool cutHere;
-    bool forPlayers = true;
-    readonly List<string> keptForPlayers = new List<string>();
+    string mapHash = "";
+    readonly Dictionary<string, string[]> ready = new Dictionary<string, string[]>();
+    readonly List<string> toForget = new List<string>();
     Mesh quadMesh;
     Material template;
 
     public event Action TilesReady;
-    public MapTileLayout Layout => layout;
-    public IReadOnlyList<string> Hashes => hashes;
-    public bool IsCutting => source != null;
+    public int TileSize => tileSize;
+    public bool TryGetReady(string hash, out string[] tileHashes) => ready.TryGetValue(hash, out tileHashes);
 
     void Awake()
     {
@@ -58,14 +57,12 @@ public class MapTiles : MonoBehaviour
     {
         map.MapChanged += OnMapChanged;
         map.CalibrationChanged += OnCalibrationChanged;
-        map.PreparingChanged += OnPreparingChanged;
     }
 
     void OnDisable()
     {
         map.MapChanged -= OnMapChanged;
         map.CalibrationChanged -= OnCalibrationChanged;
-        map.PreparingChanged -= OnPreparingChanged;
     }
 
     void OnDestroy()
@@ -88,46 +85,54 @@ public class MapTiles : MonoBehaviour
 
     void OnMapChanged()
     {
-        if (map.Preparing && forPlayers) KeepForPlayers();
         Clear();
-        forPlayers = !map.Preparing;
-        if (!map.TryTakeSource(out Texture2D taken))
+        if (!map.TryTakeSource(out Texture2D taken)) return;
+
+        mapHash = map.ImageHash;
+        layout = new MapTileLayout(taken.width, taken.height, tileSize);
+        if (ready.TryGetValue(mapHash, out hashes))
         {
-            if (forPlayers) ReleaseKept();
+            Destroy(taken);
             return;
         }
 
         source = taken;
         source.filterMode = FilterMode.Point;
-        layout = new MapTileLayout(source.width, source.height, tileSize);
         hashes = new string[layout.Count];
         cutBuffer = new Texture2D(tileSize, tileSize, TextureFormat.RGBA32, false);
         nextToCut = 0;
-        cutHere = true;
     }
 
-    void KeepForPlayers()
+    public void FinishCutting()
     {
         while (source != null) CutNext();
-        if (!cutHere || hashes == null) return;
-
-        keptForPlayers.Clear();
-        keptForPlayers.AddRange(hashes);
-        cutHere = false;
     }
 
-    void ReleaseKept()
+    public void KeepOnly(HashSet<string> mapsInPlay)
     {
-        foreach (string hash in keptForPlayers)
-            if (hashes == null || Array.IndexOf(hashes, hash) < 0) images.Unregister(hash);
-        keptForPlayers.Clear();
+        toForget.Clear();
+        foreach (string hash in ready.Keys)
+            if (hash != mapHash && !mapsInPlay.Contains(hash)) toForget.Add(hash);
+
+        foreach (string hash in toForget)
+        {
+            ready.Remove(hash, out string[] tileHashes);
+            Unregister(tileHashes);
+        }
     }
 
-    void OnPreparingChanged()
+    void Unregister(string[] tileHashes)
     {
-        if (map.Preparing) return;
-        forPlayers = true;
-        if (!IsCutting) ReleaseKept();
+        foreach (string hash in tileHashes)
+            if (!string.IsNullOrEmpty(hash) && !IsNeeded(hash)) images.Unregister(hash);
+    }
+
+    bool IsNeeded(string tileHash)
+    {
+        if (hashes != null && Array.IndexOf(hashes, tileHash) >= 0) return true;
+        foreach (string[] tileHashes in ready.Values)
+            if (Array.IndexOf(tileHashes, tileHash) >= 0) return true;
+        return false;
     }
 
     public void UseRemote(int imageWidth, int imageHeight, int size, string[] tileHashes)
@@ -162,8 +167,7 @@ public class MapTiles : MonoBehaviour
         source = null;
         Destroy(cutBuffer);
         cutBuffer = null;
-        if (!forPlayers) return;
-        ReleaseKept();
+        ready[mapHash] = hashes;
         TilesReady?.Invoke();
     }
 
@@ -319,16 +323,14 @@ public class MapTiles : MonoBehaviour
         generation++;
         ReleaseAll();
 
-        if (cutHere && hashes != null)
-            foreach (string hash in hashes)
-                if (!string.IsNullOrEmpty(hash) && !keptForPlayers.Contains(hash)) images.Unregister(hash);
-
+        string[] unfinished = source != null ? hashes : null;
         if (source != null) Destroy(source);
         if (cutBuffer != null) Destroy(cutBuffer);
         source = null;
         cutBuffer = null;
         layout = null;
         hashes = null;
-        cutHere = false;
+        mapHash = "";
+        if (unfinished != null) Unregister(unfinished);
     }
 }

@@ -158,7 +158,8 @@ public partial class TableSaveService : MonoBehaviour
         }
 
         if (current == null || current.Id != id) return;
-        if (Preparing) ViewScene(ActiveSceneId);
+        GoToScene(ActiveSceneId);
+        ViewScene(ActiveSceneId);
         SetCurrent(null);
     }
 
@@ -264,6 +265,7 @@ public partial class TableSaveService : MonoBehaviour
     {
         current = table;
         viewedId = current != null ? SceneRules.EnsureActive(current).Id : "";
+        tokens.SetSceneIds(viewedId, viewedId);
         CurrentChanged?.Invoke();
         ScenesChanged?.Invoke();
     }

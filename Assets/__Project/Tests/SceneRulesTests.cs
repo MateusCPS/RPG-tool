@@ -33,6 +33,7 @@ public class SceneRulesTests
         MapRecord scene = SceneRules.EnsureActive(table);
         Assert.AreEqual(1, table.Maps.Count);
         Assert.AreEqual(scene.Id, table.ActiveMapId);
+        Assert.IsTrue(scene.InPlay);
         Assert.AreSame(scene, SceneRules.EnsureActive(table));
         Assert.AreEqual(1, table.Maps.Count);
     }
@@ -57,14 +58,14 @@ public class SceneRulesTests
     }
 
     [Test]
-    public void MoveGroup_TakesOnlyTravellers()
+    public void MoveTokens_TakesOnlyTravellers()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         village.Tokens.Add(Token("ana", 3f, 3f, "Ana"));
         village.Tokens.Add(Token("goblin", 9f, 9f));
         crypt.Tokens.Add(Token("esqueleto", 1f, 1f));
 
-        SceneRules.MoveGroup(village, crypt, HasOwner);
+        SceneRules.MoveTokens(table, crypt, HasOwner);
 
         Assert.AreEqual(1, village.Tokens.Count);
         Assert.AreEqual("goblin", village.Tokens[0].Id);
@@ -74,36 +75,59 @@ public class SceneRulesTests
     }
 
     [Test]
-    public void MoveGroup_ReturningToken_GoesBackToWhereItWas()
+    public void MoveTokens_ReturningToken_GoesBackToWhereItWas()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         TokenRecord ana = Token("ana", 12f, -4.5f, "Ana");
         village.Tokens.Add(ana);
 
-        SceneRules.MoveGroup(village, crypt, HasOwner);
+        SceneRules.MoveTokens(table, crypt, HasOwner);
         ana.X = 30f;
         ana.Z = 40f;
-        SceneRules.MoveGroup(crypt, village, HasOwner);
+        SceneRules.MoveTokens(table, village, HasOwner);
 
         Assert.AreEqual(12f, ana.X);
         Assert.AreEqual(-4.5f, ana.Z);
         Assert.AreEqual(0, village.Spots.Count);
 
-        SceneRules.MoveGroup(village, crypt, HasOwner);
+        SceneRules.MoveTokens(table, crypt, HasOwner);
         Assert.AreEqual(30f, ana.X);
         Assert.AreEqual(40f, ana.Z);
         Assert.AreEqual(1, village.Spots.Count);
     }
 
     [Test]
+    public void MoveTokens_LastTaken_HasTheHighestArrival()
+    {
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
+        TokenRecord ana = Token("ana", 3f, 3f, "Ana");
+        TokenRecord wolf = Token("lobo", 6f, 6f, "Ana");
+        village.Tokens.Add(ana);
+        village.Tokens.Add(wolf);
+        crypt.Tokens.Add(Token("esqueleto", 1f, 1f));
+
+        SceneRules.MoveTokens(table, crypt, token => token.Id == "ana");
+        Assert.Greater(ana.Arrival, 0);
+        Assert.AreEqual(0, wolf.Arrival);
+        Assert.AreEqual(0, crypt.Tokens[0].Arrival);
+
+        SceneRules.MoveTokens(table, crypt, token => token.Id == "lobo");
+        Assert.Greater(wolf.Arrival, ana.Arrival);
+
+        SceneRules.MoveTokens(table, village, HasOwner);
+        Assert.AreEqual(ana.Arrival, wolf.Arrival);
+        Assert.AreEqual(0, crypt.Tokens[0].Arrival);
+    }
+
+    [Test]
     public void GiveSpots_WithoutSpot_GetsOneNearTheMiddleAndKeepsFacing()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         village.Tokens.Add(Token("ana", 30f, 30f, "Ana"));
         village.Tokens[0].Facing = 90f;
         village.Tokens.Add(Token("goblin", 9f, 9f));
 
-        SceneRules.GiveSpots(village, crypt, HasOwner);
+        SceneRules.GiveSpots(table, crypt, HasOwner);
 
         Assert.AreEqual(1, crypt.Spots.Count);
         Assert.AreEqual("ana", crypt.Spots[0].Id);
@@ -116,11 +140,11 @@ public class SceneRulesTests
     [Test]
     public void GiveSpots_PlacedByTheMaster_StaysWhereItWasLeft()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         village.Tokens.Add(Token("ana", 0f, 0f, "Ana"));
         SceneRules.SetSpot(crypt, "ana", 12f, -6f, 180f);
 
-        SceneRules.GiveSpots(village, crypt, HasOwner);
+        SceneRules.GiveSpots(table, crypt, HasOwner);
 
         Assert.AreEqual(1, crypt.Spots.Count);
         Assert.AreEqual(12f, crypt.Spots[0].X);
@@ -131,12 +155,12 @@ public class SceneRulesTests
     [Test]
     public void GiveSpots_SavedBeforeFacingExisted_UsesTheTokenFacing()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         village.Tokens.Add(Token("ana", 0f, 0f, "Ana"));
         village.Tokens[0].Facing = 45f;
         crypt.Spots.Add(new TokenSpot { Id = "ana", X = 3f, Z = 3f });
 
-        SceneRules.GiveSpots(village, crypt, HasOwner);
+        SceneRules.GiveSpots(table, crypt, HasOwner);
 
         Assert.AreEqual(45f, crypt.Spots[0].Facing);
         Assert.AreEqual(3f, crypt.Spots[0].X);
@@ -146,11 +170,11 @@ public class SceneRulesTests
     [TestCase(3)]
     public void GiveSpots_SceneWithTokens_NobodyLandsOnThem(int size)
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         for (int i = 0; i < 6; i++) village.Tokens.Add(Token("jogador" + i, 0f, 0f, "Ana", size));
         for (int i = -2; i <= 2; i++) crypt.Tokens.Add(Token("monstro" + i, i * 3f + 0.75f, 0.75f));
 
-        SceneRules.GiveSpots(village, crypt, HasOwner);
+        SceneRules.GiveSpots(table, crypt, HasOwner);
 
         Assert.AreEqual(6, crypt.Spots.Count);
         float reach = (size + 1) * 0.5f * crypt.CellSize;
@@ -160,14 +184,14 @@ public class SceneRulesTests
     }
 
     [Test]
-    public void MoveGroup_WithMark_ArrivesOnItLookingWhereItLooks()
+    public void MoveTokens_WithMark_ArrivesOnItLookingWhereItLooks()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         TokenRecord ana = Token("ana", 0f, 0f, "Ana");
         village.Tokens.Add(ana);
         SceneRules.SetSpot(crypt, "ana", 12f, -6f, 270f);
 
-        SceneRules.MoveGroup(village, crypt, HasOwner);
+        SceneRules.MoveTokens(table, crypt, HasOwner);
 
         Assert.AreEqual(12f, ana.X);
         Assert.AreEqual(-6f, ana.Z);
@@ -176,19 +200,87 @@ public class SceneRulesTests
     }
 
     [Test]
-    public void MoveGroup_MovementOfTheRound_StaysOnlyWithTravellers()
+    public void MoveTokens_MovementOfTheRound_StaysOnlyWithTravellers()
     {
-        Table(out MapRecord village, out MapRecord crypt);
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
         TokenRecord ana = Token("ana", 0f, 0f, "Ana");
         TokenRecord goblin = Token("goblin", 0f, 0f);
         village.Tokens.Add(ana);
         village.Tokens.Add(goblin);
 
-        SceneRules.MoveGroup(village, crypt, HasOwner);
+        SceneRules.MoveTokens(table, crypt, HasOwner);
+        Assert.AreEqual(6f, goblin.MovedThisRound);
+        SceneRules.Retire(village);
 
         Assert.AreEqual(6f, ana.MovedThisRound);
         Assert.AreEqual(0f, goblin.MovedThisRound);
+        Assert.IsFalse(village.InPlay);
     }
+
+    [Test]
+    public void MoveTokens_SplitGroup_ComesFromEverySceneWithoutOverlap()
+    {
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
+        var tower = new MapRecord { Name = "Torre" };
+        table.Maps.Add(tower);
+        for (int i = 0; i < 3; i++) village.Tokens.Add(Token("vila" + i, i, 0f, "Ana", 2));
+        for (int i = 0; i < 3; i++) crypt.Tokens.Add(Token("cripta" + i, i, 0f, "Bia"));
+
+        SceneRules.MoveTokens(table, tower, HasOwner);
+
+        Assert.AreEqual(6, tower.Tokens.Count);
+        Assert.AreEqual(0, village.Tokens.Count + crypt.Tokens.Count);
+        Assert.AreEqual(3, village.Spots.Count);
+        Assert.AreEqual(3, crypt.Spots.Count);
+        for (int i = 0; i < 6; i++)
+            for (int j = i + 1; j < 6; j++)
+            {
+                TokenRecord a = tower.Tokens[i];
+                TokenRecord b = tower.Tokens[j];
+                float reach = (a.Size + b.Size) * 0.5f * tower.CellSize - 0.01f;
+                Assert.IsFalse(System.Math.Abs(a.X - b.X) < reach && System.Math.Abs(a.Z - b.Z) < reach, a.Id + " em cima de " + b.Id);
+            }
+    }
+
+    [Test]
+    public void MoveTokens_OnlyChosen_LeavesTheOthers()
+    {
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
+        village.Tokens.Add(Token("ana", 0f, 0f, "Ana"));
+        village.Tokens.Add(Token("bia", 3f, 0f, "Bia"));
+        village.Tokens.Add(Token("cavalo", 6f, 0f));
+
+        SceneRules.MoveTokens(table, crypt, token => token.Id == "ana" || token.Id == "cavalo");
+
+        Assert.AreEqual(1, village.Tokens.Count);
+        Assert.AreEqual("bia", village.Tokens[0].Id);
+        Assert.AreEqual(2, crypt.Tokens.Count);
+    }
+
+    [Test]
+    public void MoveTokens_AlreadyInTheScene_StaysWithoutASpot()
+    {
+        TableDocument table = Table(out MapRecord village, out MapRecord crypt);
+        village.Tokens.Add(Token("ana", 0f, 0f, "Ana"));
+        crypt.Tokens.Add(Token("bia", 7f, 7f, "Bia"));
+
+        SceneRules.MoveTokens(table, crypt, HasOwner);
+
+        Assert.AreEqual(2, crypt.Tokens.Count);
+        Assert.AreEqual(7f, crypt.Tokens[0].X);
+        Assert.AreEqual(0, crypt.Spots.Count);
+    }
+
+    [Test]
+    public void Remove_SceneInPlay_IsRefused()
+    {
+        TableDocument table = Table(out _, out MapRecord crypt);
+        crypt.InPlay = true;
+        Assert.IsFalse(SceneRules.Remove(table, crypt.Id));
+        SceneRules.Retire(crypt);
+        Assert.IsTrue(SceneRules.Remove(table, crypt.Id));
+    }
+
 
     [TestCase(1)]
     [TestCase(2)]

@@ -16,7 +16,18 @@ public partial class TableSaveService
     public IReadOnlyList<MapRecord> Scenes => current != null ? current.Maps : NoScenes;
     public string ActiveSceneId => current?.ActiveMapId ?? "";
     public string ViewedSceneId => viewedId;
-    public bool Preparing => map.Preparing;
+    public bool Preparing => ViewedScene != null && !ViewedScene.InPlay;
+    public bool IsSplit
+    {
+        get
+        {
+            int count = 0;
+            foreach (MapRecord scene in Scenes)
+                if (scene.InPlay) count++;
+            return count > 1;
+        }
+    }
+    MapRecord ViewedScene => current != null ? SceneRules.Find(current, viewedId) : null;
 
     public void RefreshScenes()
     {
@@ -24,6 +35,27 @@ public partial class TableSaveService
     }
 
     public byte[] ThumbnailOf(MapRecord scene) => AssetOf(scene.ThumbHash);
+
+    public string PlayersIn(MapRecord scene)
+    {
+        var names = new List<string>();
+        foreach (TokenRecord token in scene.Tokens)
+            if (HasOwner(token)) names.Add(token.Name);
+        return string.Join(", ", names);
+    }
+
+    public string NextSceneInPlay()
+    {
+        if (Preparing) return ActiveSceneId;
+
+        int start = current != null ? current.Maps.IndexOf(ViewedScene) : -1;
+        for (int i = 1; start >= 0 && i < current.Maps.Count; i++)
+        {
+            MapRecord scene = current.Maps[(start + i) % current.Maps.Count];
+            if (scene.InPlay) return scene.Id;
+        }
+        return ActiveSceneId;
+    }
 
     public string AddScene(byte[] image, string fileName)
     {
@@ -74,62 +106,124 @@ public partial class TableSaveService
     {
         if (current == null || !tokens.CanManageTokens) return;
 
-        MapRecord group = SceneRules.EnsureActive(current);
-        MapRecord from = SceneRules.Find(current, viewedId) ?? group;
+        MapRecord main = SceneRules.EnsureActive(current);
+        MapRecord from = SceneRules.Find(current, viewedId) ?? main;
         MapRecord to = SceneRules.Find(current, id);
         if (to == null || to == from) return;
 
         CaptureScreen(from);
-        if (from == group) tokens.SendGroupAway(fog.TakeVision());
+        if (from != main && from.InPlay && !HasPlayers(from)) SceneRules.Retire(from);
+        if (from.InPlay) tokens.HideScreen(fog.TakeVision());
         else tokens.ClearAll();
-        viewedId = to.Id;
 
-        map.SetPreparing(true);
-        LoadBoard(to);
-        if (to == group)
-        {
-            tokens.BringGroupBack();
-            map.SetPreparing(false);
-        }
-        else
-        {
-            SpawnTokens(to, 0);
-            MarkArrivals(group, to);
-        }
+        ShowOnScreen(to, main);
+        if (!to.InPlay) MarkArrivals(to);
 
         ScenesChanged?.Invoke();
-        Notice?.Invoke(to == group ? $"De volta ao grupo, em \"{to.Name}\"." : $"Preparando \"{to.Name}\". Só você está vendo.");
+        Notice?.Invoke(!to.InPlay ? $"Preparando \"{to.Name}\". Só você está vendo."
+            : to == main ? $"De volta ao grupo, em \"{to.Name}\"."
+            : $"Você está em \"{to.Name}\", com {PlayersIn(to)}.");
+    }
+
+    void ShowOnScreen(MapRecord scene, MapRecord main)
+    {
+        viewedId = scene.Id;
+        map.SetPreparing(true);
+        LoadBoard(scene);
+        tokens.SetSceneIds(scene.Id, main.Id);
+        if (!tokens.ShowScene(scene.Id)) SpawnTokens(scene, 0);
+        if (scene.InPlay) map.SetPreparing(false);
     }
 
     public void GoToScene(string id)
     {
-        if (current == null || !tokens.CanManageTokens) return;
+        MapRecord to = SceneToTake(id);
+        if (to == null || (to.Id == ActiveSceneId && !IsSplit)) return;
 
-        MapRecord from = SceneRules.EnsureActive(current);
-        MapRecord to = SceneRules.Find(current, id);
-        if (to == null || to == from) return;
-
-        ViewScene(to.Id);
-        CaptureScreen(to);
-        CaptureTokens(from, tokens.Away.Tokens);
-
-        int alreadyThere = to.Tokens.Count;
-        SceneRules.MoveGroup(from, to, Travels);
-        tokens.ClearAway();
-        current.ActiveMapId = to.Id;
-        map.SetPreparing(false);
-        SpawnTokens(to, alreadyThere);
-
-        ScenesChanged?.Invoke();
+        Take(to, null);
         Notice?.Invoke($"Grupo levado para \"{to.Name}\".");
     }
 
-    bool Travels(TokenRecord token) => ownerIds.ContainsKey(token.Id);
-
-    void MarkArrivals(MapRecord group, MapRecord scene)
+    public void TakeSelected(string id)
     {
-        CaptureTokens(group, tokens.Away.Tokens);
-        SceneRules.GiveSpots(group, scene, Travels);
+        MapRecord to = SceneToTake(id);
+        if (to == null) return;
+
+        HashSet<string> chosen = ChosenFor(to.Id);
+        if (chosen.Count == 0) return;
+
+        Take(to, chosen);
+        Notice?.Invoke(chosen.Count == 1 ? $"1 token levado para \"{to.Name}\"." : $"{chosen.Count} tokens levados para \"{to.Name}\".");
+    }
+
+    public int CountChosenFor(string sceneId) => ChosenFor(sceneId).Count;
+
+    HashSet<string> ChosenFor(string sceneId)
+    {
+        var chosen = new HashSet<string>();
+        bool marks = sceneId == viewedId;
+        foreach (TokenView token in tokens.Selection)
+            if (token.IsMark == marks) chosen.Add(token.Data.id);
+        return chosen;
+    }
+
+    MapRecord SceneToTake(string id) =>
+        current != null && tokens.CanManageTokens ? SceneRules.Find(current, id) : null;
+
+    void Take(MapRecord to, HashSet<string> chosen)
+    {
+        ViewScene(to.Id);
+        Capture();
+
+        bool wholeGroup = chosen == null;
+        if (wholeGroup) chosen = PlayerTokensInPlay();
+
+        int alreadyThere = to.Tokens.Count;
+        SceneRules.MoveTokens(current, to, token => chosen.Contains(token.Id));
+        if (wholeGroup || to.Tokens.FindIndex(alreadyThere, HasOwner) >= 0) to.InPlay = true;
+        if (to.InPlay) tokens.ClearMarks();
+        tokens.RemoveOffScreen(chosen);
+
+        if (wholeGroup || (to.InPlay && !HasPlayers(SceneRules.Active(current)))) current.ActiveMapId = to.Id;
+        CloseEmptyScenes();
+
+        tokens.SetSceneIds(to.Id, current.ActiveMapId);
+        map.SetPreparing(!to.InPlay);
+        SpawnTokens(to, alreadyThere);
+        ScenesChanged?.Invoke();
+    }
+
+    void CloseEmptyScenes()
+    {
+        foreach (MapRecord scene in current.Maps)
+        {
+            if (!scene.InPlay || scene.Id == current.ActiveMapId || HasPlayers(scene)) continue;
+            SceneRules.Retire(scene);
+            tokens.CloseScene(scene.Id);
+        }
+    }
+
+    HashSet<string> PlayerTokensInPlay()
+    {
+        var ids = new HashSet<string>();
+        foreach (MapRecord scene in current.Maps)
+        {
+            if (!scene.InPlay) continue;
+            foreach (TokenRecord token in scene.Tokens)
+                if (HasOwner(token)) ids.Add(token.Id);
+        }
+        return ids;
+    }
+
+    bool HasOwner(TokenRecord token) => ownerIds.ContainsKey(token.Id) || !string.IsNullOrEmpty(token.OwnerName);
+
+    bool HasPlayers(MapRecord scene) => scene.Tokens.Exists(HasOwner);
+
+    void MarkArrivals(MapRecord scene)
+    {
+        CaptureOffScreen();
+        HashSet<string> players = PlayerTokensInPlay();
+        SceneRules.GiveSpots(current, scene, token => players.Contains(token.Id));
         tokens.ShowMarks(scene.Spots);
     }
 
@@ -140,9 +234,15 @@ public partial class TableSaveService
         current.CombatActive = tokens.CombatActive;
         current.Round = tokens.Round;
 
-        MapRecord group = SceneRules.EnsureActive(current);
-        CaptureScreen(SceneRules.Find(current, viewedId) ?? group);
-        if (tokens.Away != null) CaptureTokens(group, tokens.Away.Tokens);
+        MapRecord main = SceneRules.EnsureActive(current);
+        CaptureScreen(SceneRules.Find(current, viewedId) ?? main);
+        CaptureOffScreen();
+    }
+
+    void CaptureOffScreen()
+    {
+        foreach (SceneInPlay scene in tokens.OffScreen)
+            CaptureTokens(SceneRules.Find(current, scene.Id), scene.Tokens);
     }
 
     void CaptureScreen(MapRecord scene)
@@ -187,6 +287,7 @@ public partial class TableSaveService
                 VisionNear = data.visionNear,
                 VisionAngle = data.visionAngle,
                 VisionRange = data.visionRange,
+                Arrival = data.arrival,
             });
 
             if (data.imageHash.Length > 0 && images.TryGetBytes(data.imageHash, out byte[] bytes))
@@ -211,16 +312,27 @@ public partial class TableSaveService
         sceneAssets = contents.Assets;
         ownerIds.Clear();
         tokens.ClearAll();
-        tokens.ClearAway();
+        tokens.CloseOffScreen();
 
         grid.SetVisible(table.GridVisible);
         tokens.SetMode((TokenManager.MovementMode)table.MovementMode);
         tokens.ApplyCombat(table.CombatActive, table.Round);
 
         MapRecord scene = SceneRules.Active(table);
-        LoadBoard(scene);
-        map.SetPreparing(false);
-        if (scene != null) SpawnTokens(scene, 0);
+        if (scene != null) scene.InPlay = true;
+        foreach (MapRecord other in table.Maps)
+        {
+            if (!other.InPlay || other == scene) continue;
+            ShowOnScreen(other, scene);
+            tokens.HideScreen(fog.TakeVision());
+        }
+
+        if (scene != null) ShowOnScreen(scene, scene);
+        else
+        {
+            LoadBoard(null);
+            map.SetPreparing(false);
+        }
     }
 
     void LoadBoard(MapRecord scene)
@@ -263,6 +375,7 @@ public partial class TableSaveService
             visionNear = TokenVision.ClampDistance(record.VisionNear),
             visionAngle = TokenVision.ClampAngle(record.VisionAngle),
             visionRange = TokenVision.ClampDistance(record.VisionRange),
+            arrival = record.Arrival,
         };
         data.Position = new Vector3(record.X, 0f, record.Z);
 

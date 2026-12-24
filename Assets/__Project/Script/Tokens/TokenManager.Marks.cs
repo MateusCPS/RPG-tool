@@ -22,30 +22,33 @@ public partial class TokenManager
     public void ShowMarks(List<TokenSpot> spots)
     {
         ClearMarks();
-        if (IsClientOnly || away == null) return;
+        if (IsClientOnly) return;
 
-        foreach (TokenView token in away.Tokens)
+        foreach (SceneInPlay scene in offScreen)
+            foreach (TokenView token in scene.Tokens) ShowMark(token, spots);
+    }
+
+    void ShowMark(TokenView token, List<TokenSpot> spots)
+    {
+        if (string.IsNullOrEmpty(token.Data.ownerId)) return;
+        TokenSpot spot = spots.Find(s => s.Id == token.Data.id);
+        if (spot == null) return;
+
+        var data = new TokenData
         {
-            if (string.IsNullOrEmpty(token.Data.ownerId)) continue;
-            TokenSpot spot = spots.Find(s => s.Id == token.Data.id);
-            if (spot == null) continue;
+            id = token.Data.id,
+            displayName = token.Data.displayName,
+            size = token.Data.size,
+            facing = TokenFacing.Normalize(spot.Facing),
+        };
+        data.Position = rule.Snap(new Vector3(spot.X, 0f, spot.Z), data.size);
 
-            var data = new TokenData
-            {
-                id = token.Data.id,
-                displayName = token.Data.displayName,
-                size = token.Data.size,
-                facing = TokenFacing.Normalize(spot.Facing),
-            };
-            data.Position = rule.Snap(new Vector3(spot.X, 0f, spot.Z), data.size);
-
-            TokenView mark = Instantiate(tokenPrefab, transform);
-            NetworkObject networkObject = mark.Network.NetworkObject;
-            Destroy(mark.Network);
-            Destroy(networkObject);
-            mark.InitAsMark(data, token.Image, grid.CellSize);
-            marks.Add(mark);
-        }
+        TokenView mark = Instantiate(tokenPrefab, transform);
+        NetworkObject networkObject = mark.Network.NetworkObject;
+        Destroy(mark.Network);
+        Destroy(networkObject);
+        mark.InitAsMark(data, token.Image, grid.CellSize);
+        marks.Add(mark);
     }
 
     public void ClearMarks()

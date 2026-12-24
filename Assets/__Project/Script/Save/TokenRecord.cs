@@ -21,4 +21,5 @@ public class TokenRecord
     public float VisionNear = UseTableVision;
     public float VisionAngle = UseTableVision;
     public float VisionRange = UseTableVision;
+    public int Arrival;
 }

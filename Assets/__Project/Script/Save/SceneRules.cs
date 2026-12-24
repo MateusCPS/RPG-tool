@@ -30,6 +30,7 @@ public static class SceneRules
             table.Maps.Add(scene);
         }
         table.ActiveMapId = scene.Id;
+        scene.InPlay = true;
         return scene;
     }
 
@@ -43,28 +44,48 @@ public static class SceneRules
     public static bool Remove(TableDocument table, string id)
     {
         MapRecord scene = Find(table, id);
-        return scene != null && scene != Active(table) && table.Maps.Remove(scene);
+        return scene != null && !scene.InPlay && scene != Active(table) && table.Maps.Remove(scene);
     }
 
-    public static void MoveGroup(MapRecord from, MapRecord to, Predicate<TokenRecord> travels)
+    public static void Retire(MapRecord scene)
     {
-        GiveSpots(from, to, travels);
+        scene.InPlay = false;
+        foreach (TokenRecord token in scene.Tokens) token.MovedThisRound = 0f;
+    }
 
-        List<TokenRecord> group = from.Tokens.FindAll(travels);
-        from.Tokens.RemoveAll(travels);
-        foreach (TokenRecord token in from.Tokens) token.MovedThisRound = 0f;
+    public static void MoveTokens(TableDocument table, MapRecord to, Predicate<TokenRecord> travels)
+    {
+        GiveSpots(table, to, travels);
+        int arrival = LastArrival(table) + 1;
 
-        foreach (TokenRecord token in group)
+        foreach (MapRecord from in table.Maps)
         {
-            SetSpot(from, token.Id, token.X, token.Z, token.Facing);
-            TakeSpot(to, token);
-            to.Tokens.Add(token);
+            if (from == to) continue;
+            foreach (TokenRecord token in from.Tokens.FindAll(travels))
+            {
+                SetSpot(from, token.Id, token.X, token.Z, token.Facing);
+                TakeSpot(to, token);
+                token.Arrival = arrival;
+                to.Tokens.Add(token);
+            }
+            from.Tokens.RemoveAll(travels);
         }
     }
 
-    public static void GiveSpots(MapRecord from, MapRecord to, Predicate<TokenRecord> travels)
+    static int LastArrival(TableDocument table)
     {
-        List<TokenRecord> group = from.Tokens.FindAll(travels);
+        int last = 0;
+        foreach (MapRecord scene in table.Maps)
+            foreach (TokenRecord token in scene.Tokens) last = Math.Max(last, token.Arrival);
+        return last;
+    }
+
+    public static void GiveSpots(TableDocument table, MapRecord to, Predicate<TokenRecord> travels)
+    {
+        var group = new List<TokenRecord>();
+        foreach (MapRecord from in table.Maps)
+            if (from != to) group.AddRange(from.Tokens.FindAll(travels));
+
         int largest = 1;
         foreach (TokenRecord token in group) largest = Math.Max(largest, token.Size);
 
