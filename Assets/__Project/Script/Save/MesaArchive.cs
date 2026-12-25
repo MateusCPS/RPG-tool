@@ -69,7 +69,7 @@ public static class MesaArchive
         }
     }
 
-    static void WriteEntry(ZipArchive zip, string name, byte[] bytes, CompressionLevel level)
+    internal static void WriteEntry(ZipArchive zip, string name, byte[] bytes, CompressionLevel level)
     {
         ZipArchiveEntry entry = zip.CreateEntry(name, level);
         using (Stream stream = entry.Open()) stream.Write(bytes, 0, bytes.Length);
