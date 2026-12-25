@@ -1,10 +1,12 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public class SheetPanel : MonoBehaviour
 {
     [SerializeField] SheetService sheets;
+    [SerializeField] SheetSync sync;
     [SerializeField] TokenManager tokens;
     [SerializeField] ChatPanel chat;
     [SerializeField] GameObject panel;
@@ -20,6 +22,12 @@ public class SheetPanel : MonoBehaviour
     [SerializeField] SheetView view;
     [SerializeField] GameObject viewRow;
     [SerializeField] GameObject modelButton;
+    [SerializeField] GameObject keepButton;
+
+    [Header("Cópia diferente")]
+    [SerializeField] GameObject differentGroup;
+    [SerializeField] Button sendMineButton;
+    [SerializeField] ConfirmButton useTableConfirm;
 
     [Header("Editar")]
     [SerializeField] SheetEditor editor;
@@ -42,6 +50,7 @@ public class SheetPanel : MonoBehaviour
     void OnEnable()
     {
         sheets.Changed += OnChanged;
+        sync.Changed += OnChanged;
         tokens.TokenChanged += OnTokenChanged;
         tokens.TokenListChanged += OnChanged;
         tokens.PermissionsChanged += OnChanged;
@@ -54,6 +63,7 @@ public class SheetPanel : MonoBehaviour
     void OnDisable()
     {
         sheets.Changed -= OnChanged;
+        sync.Changed -= OnChanged;
         tokens.TokenChanged -= OnTokenChanged;
         tokens.TokenListChanged -= OnChanged;
         tokens.PermissionsChanged -= OnChanged;
@@ -102,6 +112,8 @@ public class SheetPanel : MonoBehaviour
         Refresh();
     }
 
+    public void OpenToken(string tokenId) => Open(new TableSheet(sync, sheets, tokens, tokenId));
+
     public void Close()
     {
         source = null;
@@ -113,7 +125,7 @@ public class SheetPanel : MonoBehaviour
     {
         original = SheetSerializer.Copy(source.Sheet);
         newPortrait = null;
-        editor.Show(original);
+        editor.Show(original, source.CanChangeToken);
         ShowMode();
     }
 
@@ -130,8 +142,20 @@ public class SheetPanel : MonoBehaviour
 
     public void SaveAsModel()
     {
-        if (source is TableSheet sheet) sheets.SaveAsModel(sheet.Sheet, sheet.Portrait);
+        if (source is TableSheet table) sheets.SaveAsModel(table.Sheet, table.CopyPortrait());
     }
+
+    public void KeepTableCopy()
+    {
+        if (!(source is TableSheet table)) return;
+        SheetEntry entry = sheets.Find(table.Sheet.Id);
+        if (entry != null && !useTableConfirm.Click()) return;
+
+        sheets.KeepTableCopy(table.Sheet, table.TokenId, entry?.Portrait ?? table.CopyPortrait());
+        sheets.Announce($"\"{table.Sheet.Name}\" guardado em Meus.");
+    }
+
+    public void SendMyCopy() => sync.Offer(sheets.Find(source.Sheet.Id));
 
     public void PickPortrait()
     {
@@ -154,17 +178,33 @@ public class SheetPanel : MonoBehaviour
     void ShowMode()
     {
         view.gameObject.SetActive(!IsEditing);
-        viewRow.SetActive(!IsEditing);
         infoText.gameObject.SetActive(!IsEditing);
         closeButton.SetActive(!IsEditing);
         editor.gameObject.SetActive(IsEditing);
         editRow.SetActive(IsEditing);
-        portraitButton.SetActive(IsEditing);
+        portraitButton.SetActive(IsEditing && source.CanChangeToken);
+        if (!IsEditing) return;
+        viewRow.SetActive(false);
+        differentGroup.SetActive(false);
+    }
+
+    void ShowActions(CharacterSheet sheet)
+    {
+        var table = source as TableSheet;
+        bool isMine = table != null && !tokens.CanManageTokens;
+        SheetEntry entry = sheets.Find(sheet.Id);
+        viewRow.SetActive(source.CanUse);
+        modelButton.SetActive(table != null && !isMine);
+        keepButton.SetActive(isMine && entry == null);
+        differentGroup.SetActive(isMine && sheets.DiffersFromTable(sheet, table.TokenId));
+        sendMineButton.interactable = entry != null && entry.CanOpen;
     }
 
     void Refresh()
     {
         if (source == null) return;
+        if (!IsEditing && source is LibrarySheet library && sync.TokenWithMySheet(library.Id) is string tokenId)
+            source = new TableSheet(sync, sheets, tokens, tokenId);
 
         CharacterSheet sheet = source.Sheet;
         if (sheet == null)
@@ -178,8 +218,8 @@ public class SheetPanel : MonoBehaviour
         nameText.SetText(sheet.Name);
         infoText.SetText(SheetText.HeaderInfo(sheet, source is TableSheet));
         source.ShowPortrait(portrait);
-        modelButton.SetActive(source is TableSheet);
-        view.Show(sheet, true, true);
+        view.Show(sheet, source.CanUse);
+        ShowActions(sheet);
     }
 
     void OnResourceChanged(int index, int value)

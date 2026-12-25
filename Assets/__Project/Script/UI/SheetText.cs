@@ -3,6 +3,8 @@ public static class SheetText
     static readonly string[] Sizes = { "1x1 (Médio)", "2x2 (Grande)", "3x3 (Enorme)", "4x4 (Imenso)" };
     static readonly string[] Statuses = { "Ativo", "Aposentado", "Caído" };
 
+    public static string KindOf(SheetKind kind) => kind == SheetKind.Character ? "Personagem" : "NPC ou monstro";
+
     public static string SizeOf(int size) => Sizes[size - 1];
 
     public static string StatusOf(SheetStatus status) => Statuses[(int)status];

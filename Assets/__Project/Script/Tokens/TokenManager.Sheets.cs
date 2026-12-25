@@ -39,14 +39,29 @@ public partial class TokenManager
             CharacterSheet copy = SheetSerializer.Copy(sheet);
             copy.Name = name;
             if (!isCharacter) copy.Id = Guid.NewGuid().ToString();
-            placed.Add(SpawnFromSheet(copy, portrait, FreeSpot(center, copy.Size), hidden));
+            placed.Add(SpawnFromSheet(copy, portrait, FreeSpot(center, copy.Size), hidden, ""));
         }
         SelectAll(placed);
     }
 
-    TokenView SpawnFromSheet(CharacterSheet sheet, byte[] portrait, Vector3 position, bool hidden)
+    public void BringSheet(CharacterSheet sheet, byte[] portrait, string ownerId)
     {
-        var data = new TokenData { hidden = hidden, Position = position };
+        if (IsClientOnly) return;
+
+        TokenView token = FindBySheet(sheet.Id);
+        if (token == null)
+        {
+            SpawnFromSheet(sheet, portrait, FreeSpot(ScreenCenter(), sheet.Size), false, ownerId);
+            return;
+        }
+
+        token.Data.ownerId = ownerId;
+        ApplySheet(token, sheet, portrait);
+    }
+
+    TokenView SpawnFromSheet(CharacterSheet sheet, byte[] portrait, Vector3 position, bool hidden, string ownerId)
+    {
+        var data = new TokenData { hidden = hidden, ownerId = ownerId, Position = position };
         TokenSheet.Write(data, sheet);
         if (portrait != null) data.imageHash = images.Register(portrait);
 
@@ -63,7 +78,12 @@ public partial class TokenManager
         CharacterSheet merged = SheetMerge.Merge(original, edited, current);
         merged.Version = current.Version + 1;
         merged.UpdatedAtUtc = DateTime.UtcNow;
-        TokenSheet.Write(token.Data, merged);
+        ApplySheet(token, merged, portrait);
+    }
+
+    void ApplySheet(TokenView token, CharacterSheet sheet, byte[] portrait)
+    {
+        TokenSheet.Write(token.Data, sheet);
         token.Data.Position = RuleOf(token).Snap(token.Data.Position, token.Data.size);
         if (portrait != null)
         {

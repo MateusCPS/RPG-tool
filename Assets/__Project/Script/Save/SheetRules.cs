@@ -22,6 +22,7 @@ public static class SheetRules
     {
         sheet.Kind = Enum.IsDefined(typeof(SheetKind), sheet.Kind) ? sheet.Kind : SheetKind.Character;
         sheet.Status = Enum.IsDefined(typeof(SheetStatus), sheet.Status) ? sheet.Status : SheetStatus.Active;
+        sheet.SyncedToken = Cut(sheet.SyncedToken, MaxNameLength);
         sheet.Name = CleanName(sheet.Name);
         sheet.Adventure = Cut(sheet.Adventure, MaxNameLength);
         sheet.Size = Limit(sheet.Size, 1, MaxSize);

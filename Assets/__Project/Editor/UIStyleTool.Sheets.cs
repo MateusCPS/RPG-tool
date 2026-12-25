@@ -13,6 +13,7 @@ public static partial class UIStyleTool
     const float SheetWidth = 420f;
     const float SheetGap = 8f;
     const float SheetLabelWidth = 108f;
+    const float SheetOfferBottom = 84f;
 
     [MenuItem("Tools/Mesa Virtual/Montar personagens")]
     static void SetupSheets()
@@ -23,9 +24,14 @@ public static partial class UIStyleTool
         var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
         var chat = Object.FindAnyObjectByType<ChatPanel>(FindObjectsInactive.Include);
         var tokenInfo = Object.FindAnyObjectByType<TokenInfoPanel>(FindObjectsInactive.Include);
-        if (canvas == null || notice == null || tokens == null || chat == null || tokenInfo == null)
+        var tableSync = Object.FindAnyObjectByType<TableSync>(FindObjectsInactive.Include);
+        var visibility = Object.FindAnyObjectByType<TokenVisibility>(FindObjectsInactive.Include);
+        var roster = Object.FindAnyObjectByType<PlayerRoster>(FindObjectsInactive.Include);
+        if (canvas == null || notice == null || tokens == null || chat == null || tokenInfo == null
+            || tableSync == null || visibility == null || roster == null)
         {
-            Debug.LogError("UIStyleTool: Canvas, SaveNotice, TokenManager, ChatPanel ou TokenInfoPanel não encontrados.");
+            Debug.LogError("UIStyleTool: falta alguma peça da mesa na cena (Canvas, SaveNotice, TokenManager, ChatPanel, "
+                + "TokenInfoPanel, TableSync, TokenVisibility ou PlayerRoster).");
             return;
         }
 
@@ -42,7 +48,13 @@ public static partial class UIStyleTool
         }
         SetReference(notice, "sheets", sheets);
 
-        RectTransform sheetsRoot = FindOrCreateChild(root, "Sheets", typeof(SheetListPanel), typeof(SheetPanel));
+        var sync = GetOrAddComponent<SheetSync>(tableSync.gameObject);
+        SetReference(sync, "tokens", tokens);
+        SetReference(sync, "visibility", visibility);
+        SetReference(sync, "roster", roster);
+        SetReference(sync, "sheets", sheets);
+
+        RectTransform sheetsRoot = FindOrCreateChild(root, "Sheets", typeof(SheetListPanel), typeof(SheetPanel), typeof(SheetOfferBar));
         StretchToCanvas(sheetsRoot);
         PlaceBehindDialogs(root, sheetsRoot);
         var listPanel = sheetsRoot.GetComponent<SheetListPanel>();
@@ -52,11 +64,14 @@ public static partial class UIStyleTool
         RectTransform sheetWindow = SheetWindow(sheetsRoot, sheetPanel);
         SetReference(listPanel, "sheets", sheets);
         SetReference(listPanel, "sheetPanel", sheetPanel);
+        SetReference(listPanel, "sync", sync);
         SetReference(listPanel, "tokens", tokens);
         SetReference(sheetPanel, "sheets", sheets);
+        SetReference(sheetPanel, "sync", sync);
         SetReference(sheetPanel, "tokens", tokens);
         SetReference(sheetPanel, "chat", chat);
-        TokenSheetButton(root, tokenInfo, sheetPanel);
+        TokenSheetButton(root, tokenInfo, sheetPanel, sync);
+        RectTransform offerBar = SheetOffers(sheetsRoot, sync, tokens, sheetPanel);
 
         SetupSheetWindow(root, canvas, "SheetListWindow", "sheets", new Vector2(240f, 340f));
         SetupSheetWindow(root, canvas, "SheetWindow", "sheet", new Vector2(360f, 300f));
@@ -75,6 +90,7 @@ public static partial class UIStyleTool
 
         RoundCorners(listWindow);
         RoundCorners(sheetWindow);
+        RoundCorners(offerBar);
         RoundCorners(button.transform);
 
         Undo.CollapseUndoOperations(group);
@@ -206,6 +222,7 @@ public static partial class UIStyleTool
 
         SetReference(panel, "placeGroup", group.gameObject);
         SetReference(panel, "placeButton", placeButton.GetComponent<Button>());
+        SetReference(panel, "placeLabel", placeButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(panel, "countGroup", count.gameObject);
         SetReference(panel, "countText", countText);
         SetReference(panel, "hiddenButton", hiddenButton.gameObject);
@@ -214,7 +231,40 @@ public static partial class UIStyleTool
         return group;
     }
 
-    static void TokenSheetButton(Transform root, TokenInfoPanel panel, SheetPanel sheetPanel)
+    static RectTransform SheetOffers(Transform parent, SheetSync sync, TokenManager tokens, SheetPanel sheetPanel)
+    {
+        RectTransform bar = FindOrCreateChild(parent, "OfferBar", typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
+        StylePrepareBar(bar);
+        bar.anchoredPosition = new Vector2(0f, SheetOfferBottom);
+        bar.GetComponent<HorizontalLayoutGroup>().spacing = 10f;
+
+        TMP_Text text = ChatText(bar, "OfferText", "Ana quer trazer Thorin", 18, false);
+        Transform viewButton = CreateButton(bar, "ViewButton", "Ver ficha");
+        Transform refuseButton = CreateButton(bar, "RefuseButton", "Recusar");
+        Transform acceptButton = CreateButton(bar, "AcceptButton", "Colocar na mesa");
+        StyleButton(viewButton, ButtonNormal, ButtonHighlighted, 40, 16, "Ver ficha");
+        StyleButton(refuseButton, ButtonNormal, ButtonHighlighted, 40, 16, "Recusar");
+        StyleButton(acceptButton, AccentNormal, AccentHighlighted, 40, 16, "Colocar na mesa");
+        FixedWidth(viewButton, 96f);
+        FixedWidth(refuseButton, 96f);
+        FixedWidth(acceptButton, 150f);
+        Transform[] order = { text.transform, viewButton, refuseButton, acceptButton };
+        for (int i = 0; i < order.Length; i++) MoveTo(order[i], bar, i);
+
+        var offers = parent.GetComponent<SheetOfferBar>();
+        WireClick(viewButton, new UnityAction(offers.OpenSheet));
+        WireClick(refuseButton, new UnityAction(offers.Refuse));
+        WireClick(acceptButton, new UnityAction(offers.Accept));
+        SetReference(offers, "sync", sync);
+        SetReference(offers, "tokens", tokens);
+        SetReference(offers, "sheetPanel", sheetPanel);
+        SetReference(offers, "bar", bar.gameObject);
+        SetReference(offers, "text", text);
+        SetReference(offers, "acceptLabel", acceptButton.GetComponentInChildren<TMP_Text>(true));
+        return bar;
+    }
+
+    static void TokenSheetButton(Transform root, TokenInfoPanel panel, SheetPanel sheetPanel, SheetSync sync)
     {
         Transform info = Find(root, "TokenInfoPanel");
         if (info == null) { Warn("TokenInfoPanel"); return; }
@@ -224,6 +274,7 @@ public static partial class UIStyleTool
         Transform damageRow = info.Find("Buttons");
         MoveTo(button, info, damageRow != null ? damageRow.GetSiblingIndex() + 1 : info.childCount - 1);
         WireClick(button, new UnityAction(panel.OpenSheet));
+        SetReference(panel, "sync", sync);
         SetReference(panel, "sheetPanel", sheetPanel);
         SetReference(panel, "sheetButton", button.gameObject);
         SetReference(panel, "sheetButtonLabel", button.GetComponentInChildren<TMP_Text>(true));
@@ -253,6 +304,17 @@ public static partial class UIStyleTool
         MoveTo(texts, header, 1);
         MoveTo(closeButton, header, 2);
 
+        RectTransform different = SheetColumn(window, "DifferentGroup", 6f);
+        TMP_Text differentText = ChatText(different, "Text", "A sua cópia em Meus é diferente desta, que está na mesa.", 14, true);
+        RectTransform differentRow = ButtonRow(different, "Buttons");
+        SetPreferredHeight(differentRow, 36);
+        Transform useTableButton = CreateButton(differentRow, "UseTableButton", "Usar a da mesa");
+        Transform sendMineButton = CreateButton(differentRow, "SendMineButton", "Levar a minha");
+        StyleButton(useTableButton, ButtonNormal, ButtonHighlighted, 36, 15, "Usar a da mesa");
+        StyleButton(sendMineButton, AccentNormal, AccentHighlighted, 36, 15, "Levar a minha");
+        MoveTo(differentText.transform, different, 0);
+        MoveTo(differentRow, different, 1);
+
         SheetView view = BuildSheetView(window);
         SheetEditor editor = BuildSheetEditor(window);
 
@@ -261,8 +323,11 @@ public static partial class UIStyleTool
         StyleButton(editButton, ButtonNormal, ButtonHighlighted, 44, 18, "Editar");
         Transform modelButton = CreateButton(viewRow, "ModelButton", "Salvar como modelo");
         StyleButton(modelButton, ButtonNormal, ButtonHighlighted, 44, 16, "Salvar como modelo");
+        Transform keepButton = CreateButton(viewRow, "KeepButton", "Guardar em Meus");
+        StyleButton(keepButton, AccentNormal, AccentHighlighted, 44, 16, "Guardar em Meus");
         MoveTo(editButton, viewRow, 0);
         MoveTo(modelButton, viewRow, 1);
+        MoveTo(keepButton, viewRow, 2);
 
         RectTransform editRow = ButtonRow(window, "EditRow");
         Transform cancelButton = CreateButton(editRow, "CancelButton", "Cancelar");
@@ -270,13 +335,16 @@ public static partial class UIStyleTool
         StyleButton(cancelButton, ButtonNormal, ButtonHighlighted, 44, 18, "Cancelar");
         StyleButton(saveButton, AccentNormal, AccentHighlighted, 44, 18, "Salvar ficha");
 
-        Transform[] order = { header, view.transform, editor.transform, viewRow, editRow };
+        Transform[] order = { header, different, view.transform, editor.transform, viewRow, editRow };
         for (int i = 0; i < order.Length; i++) MoveTo(order[i], window, i);
 
         WireClick(portraitButton, new UnityAction(panel.PickPortrait));
         WireClick(closeButton, new UnityAction(panel.Close));
         WireClick(editButton, new UnityAction(panel.Edit));
         WireClick(modelButton, new UnityAction(panel.SaveAsModel));
+        WireClick(keepButton, new UnityAction(panel.KeepTableCopy));
+        WireClick(useTableButton, new UnityAction(panel.KeepTableCopy));
+        WireClick(sendMineButton, new UnityAction(panel.SendMyCopy));
         WireClick(cancelButton, new UnityAction(panel.CancelEdit));
         WireClick(saveButton, new UnityAction(panel.SaveEdit));
 
@@ -289,6 +357,10 @@ public static partial class UIStyleTool
         SetReference(panel, "view", view);
         SetReference(panel, "viewRow", viewRow.gameObject);
         SetReference(panel, "modelButton", modelButton.gameObject);
+        SetReference(panel, "keepButton", keepButton.gameObject);
+        SetReference(panel, "differentGroup", different.gameObject);
+        SetReference(panel, "sendMineButton", sendMineButton.GetComponent<Button>());
+        SetReference(panel, "useTableConfirm", Confirm(useTableButton, "Confirmar?"));
         SetReference(panel, "editor", editor);
         SetReference(panel, "editRow", editRow.gameObject);
         SetReference(panel, "cancelConfirm", Confirm(cancelButton, "Descartar?"));
@@ -411,6 +483,8 @@ public static partial class UIStyleTool
         TMP_InputField nameField = SheetInput(nameRow, "NameField", "Nome", SheetRules.MaxNameLength, 38f);
         RectTransform adventureRow = SheetLabelRow(content, "AdventureRow", "Campanha");
         TMP_InputField adventureField = SheetInput(adventureRow, "AdventureField", "Opcional", SheetRules.MaxNameLength, 38f);
+        RectTransform kindRow = SheetLabelRow(content, "KindRow", "Tipo");
+        Transform kindButton = SheetChoice(kindRow, "KindButton", "Personagem", new UnityAction(editor.NextKind));
         RectTransform statusRow = SheetLabelRow(content, "StatusRow", "Situação");
         Transform statusButton = SheetChoice(statusRow, "StatusButton", "Ativo", new UnityAction(editor.NextStatus));
         RectTransform sizeRow = SheetLabelRow(content, "SizeRow", "Tamanho");
@@ -437,7 +511,7 @@ public static partial class UIStyleTool
             out Transform sections, out Button addSection, new SheetColumnField("Título", SheetRules.MaxLabelLength, 0f));
         AddSectionBody(section);
 
-        Transform[] order = { nameRow, adventureRow, statusRow, sizeRow, speedRow, hpRow, resources, attributes, rolls, sections };
+        Transform[] order = { nameRow, adventureRow, kindRow, statusRow, sizeRow, speedRow, hpRow, resources, attributes, rolls, sections };
         for (int i = 0; i < order.Length; i++) MoveTo(order[i], content, i);
 
         SetReference(editor, "content", content);
@@ -446,7 +520,11 @@ public static partial class UIStyleTool
         SetReference(editor, "speedField", speedField);
         SetReference(editor, "hpField", hpField);
         SetReference(editor, "maxHpField", maxHpField);
+        SetReference(editor, "kindRow", kindRow.gameObject);
+        SetReference(editor, "kindLabel", kindButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(editor, "sizeRow", sizeRow.gameObject);
         SetReference(editor, "sizeLabel", sizeButton.GetComponentInChildren<TMP_Text>(true));
+        SetReference(editor, "speedRow", speedRow.gameObject);
         SetReference(editor, "statusRow", statusRow.gameObject);
         SetReference(editor, "statusLabel", statusButton.GetComponentInChildren<TMP_Text>(true));
         SetReference(editor, "resourceTemplate", resource);

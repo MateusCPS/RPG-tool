@@ -8,6 +8,7 @@ public class SheetListPanel : MonoBehaviour
 {
     [SerializeField] SheetService sheets;
     [SerializeField] SheetPanel sheetPanel;
+    [SerializeField] SheetSync sync;
     [SerializeField] TokenManager tokens;
     [SerializeField] GameObject panel;
 
@@ -29,6 +30,7 @@ public class SheetListPanel : MonoBehaviour
     [Header("Colocar na mesa")]
     [SerializeField] GameObject placeGroup;
     [SerializeField] Button placeButton;
+    [SerializeField] TMP_Text placeLabel;
     [SerializeField] GameObject countGroup;
     [SerializeField] TMP_Text countText;
     [SerializeField] GameObject hiddenButton;
@@ -45,6 +47,7 @@ public class SheetListPanel : MonoBehaviour
     ItemPool<SheetListItem> items;
     InputAction closeAction;
     SheetKind kind;
+    SheetKind selectedKind;
     string selectedId = "";
     SheetContents pendingImport;
     int copies = 1;
@@ -61,6 +64,7 @@ public class SheetListPanel : MonoBehaviour
     void OnEnable()
     {
         sheets.Changed += OnSheetsChanged;
+        sync.Changed += OnSheetsChanged;
         tokens.PermissionsChanged += OnSheetsChanged;
         closeAction.performed += OnClosePressed;
         closeAction.Enable();
@@ -69,6 +73,7 @@ public class SheetListPanel : MonoBehaviour
     void OnDisable()
     {
         sheets.Changed -= OnSheetsChanged;
+        sync.Changed -= OnSheetsChanged;
         tokens.PermissionsChanged -= OnSheetsChanged;
         closeAction.performed -= OnClosePressed;
         closeAction.Disable();
@@ -176,6 +181,13 @@ public class SheetListPanel : MonoBehaviour
     public void PlaceSelected()
     {
         SheetEntry entry = Selected;
+        if (!tokens.CanManageTokens)
+        {
+            if (sync.OfferedId == entry.Id) sync.CancelOffer();
+            else sync.Offer(entry);
+            return;
+        }
+
         if (entry.Sheet.Kind == SheetKind.Creature)
         {
             tokens.PlaceSheet(entry.Sheet, entry.Portrait, copies, placeHidden);
@@ -217,7 +229,8 @@ public class SheetListPanel : MonoBehaviour
 
         selectedId = id;
         SheetEntry entry = Selected;
-        if (entry.CanOpen) sheetPanel.Open(new LibrarySheet(sheets, id));
+        selectedKind = KindOf(entry);
+        if (entry.CanOpen || OnTable(entry) != null) sheetPanel.Open(new LibrarySheet(sheets, id));
         if (entry.FromBackup) sheets.Announce("A ficha estava danificada; abrimos a cópia anterior.");
         deleteConfirm.Cancel();
         SetCopies(1);
@@ -226,12 +239,15 @@ public class SheetListPanel : MonoBehaviour
 
     void Refresh()
     {
+        SheetEntry selected = Selected;
+        if (selected != null && KindOf(selected) != selectedKind) kind = selectedKind = KindOf(selected);
+
         shown.Clear();
         foreach (SheetEntry entry in sheets.Entries)
             if (KindOf(entry) == kind) shown.Add(entry);
 
         items.SetCount(shown.Count);
-        for (int i = 0; i < shown.Count; i++) items[i].Show(shown[i], shown[i].Id == selectedId, Select);
+        for (int i = 0; i < shown.Count; i++) items[i].Show(shown[i], OnTable(shown[i]), shown[i].Id == selectedId, Select);
 
         emptyHint.gameObject.SetActive(shown.Count == 0);
         emptyHint.SetText(kind == SheetKind.Character
@@ -240,7 +256,6 @@ public class SheetListPanel : MonoBehaviour
         charactersTab.color = kind == SheetKind.Character ? openTabColor : tabColor;
         creaturesTab.color = kind == SheetKind.Creature ? openTabColor : tabColor;
 
-        SheetEntry selected = Selected;
         bool inTab = selected != null && KindOf(selected) == kind;
         bool canUse = inTab && selected.CanOpen;
         duplicateButton.interactable = canUse;
@@ -251,11 +266,25 @@ public class SheetListPanel : MonoBehaviour
 
     void RefreshPlacing(bool canUse)
     {
-        placeGroup.SetActive(tokens.CanManageTokens);
-        placeButton.interactable = canUse;
-        countGroup.SetActive(kind == SheetKind.Creature);
-        hiddenButton.SetActive(kind == SheetKind.Creature);
+        bool isMaster = tokens.CanManageTokens;
+        bool isCreature = kind == SheetKind.Creature;
+        placeGroup.SetActive(isMaster || !isCreature);
+        countGroup.SetActive(isMaster && isCreature);
+        hiddenButton.SetActive(isMaster && isCreature);
         ShowHidden();
+
+        bool onTable = canUse && sync.TokenWithMySheet(selectedId) != null;
+        bool isWaiting = canUse && sync.OfferedId == selectedId;
+        placeButton.interactable = canUse && (!onTable || isWaiting);
+        placeLabel.SetText(isMaster ? "Colocar na mesa"
+            : isWaiting ? "Esperando o mestre (cancelar)"
+            : onTable ? "Já está na mesa" : "Levar para a mesa");
+    }
+
+    CharacterSheet OnTable(SheetEntry entry)
+    {
+        string tokenId = sync.TokenWithMySheet(entry.Id);
+        return tokenId != null ? sync.SheetOf(tokenId) : null;
     }
 
     static SheetKind KindOf(SheetEntry entry) => entry.CanOpen ? entry.Sheet.Kind : SheetKind.Character;

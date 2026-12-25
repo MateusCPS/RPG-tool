@@ -1,17 +1,20 @@
 public class LibrarySheet : ISheetSource
 {
     readonly SheetService sheets;
-    readonly string id;
 
     public LibrarySheet(SheetService sheets, string id)
     {
         this.sheets = sheets;
-        this.id = id;
+        Id = id;
     }
 
-    SheetEntry Entry => sheets.Find(id);
+    public string Id { get; }
+
+    SheetEntry Entry => sheets.Find(Id);
 
     public CharacterSheet Sheet => Entry?.Sheet;
+    public bool CanUse => true;
+    public bool CanChangeToken => true;
 
     public void ShowPortrait(PortraitImage target) => target.Show(Sheet.Name, Entry.Portrait);
 

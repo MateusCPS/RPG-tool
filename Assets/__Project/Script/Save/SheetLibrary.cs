@@ -45,6 +45,8 @@ public class SheetLibrary
         Write(sheet, portrait);
     }
 
+    public void SaveAsIs(CharacterSheet sheet, byte[] portrait) => Write(sheet, portrait);
+
     public SheetContents Load(string id)
     {
         SheetContents contents = Read(PathOf(id));
@@ -83,7 +85,7 @@ public class SheetLibrary
 
     CharacterSheet SaveCopy(SheetContents contents)
     {
-        CharacterSheet copy = contents.Sheet;
+        CharacterSheet copy = SheetLink.Unlinked(contents.Sheet);
         copy.Id = Guid.NewGuid().ToString();
         copy.Name += " (cópia)";
         copy.Version = 0;

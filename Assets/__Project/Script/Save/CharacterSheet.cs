@@ -7,6 +7,8 @@ public class CharacterSheet
     public string Id = Guid.NewGuid().ToString();
     public int Version;
     public DateTime UpdatedAtUtc;
+    public string SyncedToken = "";
+    public int SyncedVersion;
     public SheetKind Kind;
     public SheetStatus Status;
     public string Name = SheetRules.DefaultName;

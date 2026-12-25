@@ -31,6 +31,7 @@ public class SheetMergeTests
     public void Merge_NothingElseChanged_GivesTheEditedSheet()
     {
         edited.Name = "Thorin";
+        edited.Kind = SheetKind.Creature;
         edited.Adventure = "A Última Frota";
         edited.Status = SheetStatus.Retired;
         edited.Size = 2;
@@ -117,11 +118,12 @@ public class SheetMergeTests
     public void Merge_IdentityAndDate_ComeFromTheCurrentSheet()
     {
         edited.Id = Guid.NewGuid().ToString();
-        edited.Kind = SheetKind.Creature;
+        edited.Version = 99;
+        edited.UpdatedAtUtc = DateTime.UtcNow;
         current.Version = 7;
         CharacterSheet merged = SheetMerge.Merge(original, edited, current);
         Assert.AreEqual(current.Id, merged.Id);
-        Assert.AreEqual(SheetKind.Character, merged.Kind);
         Assert.AreEqual(7, merged.Version);
+        Assert.AreEqual(current.UpdatedAtUtc, merged.UpdatedAtUtc);
     }
 }

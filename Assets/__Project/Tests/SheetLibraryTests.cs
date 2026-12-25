@@ -98,6 +98,30 @@ public class SheetLibraryTests
     }
 
     [Test]
+    public void SaveAsIs_SheetFromTheTable_KeepsVersionAndLink()
+    {
+        CharacterSheet sheet = Create(SheetKind.Character, "Thorin");
+        CharacterSheet onTable = SheetSerializer.Copy(sheet);
+        onTable.Version = 8;
+        library.SaveAsIs(SheetLink.Follow(onTable, "token-1"), Portrait);
+        CharacterSheet back = library.Load(sheet.Id).Sheet;
+        Assert.AreEqual(8, back.Version);
+        Assert.AreEqual(sheet.UpdatedAtUtc, back.UpdatedAtUtc);
+        Assert.IsTrue(SheetLink.IsFollowing(back, onTable, "token-1"));
+    }
+
+    [Test]
+    public void Duplicate_SheetLinkedToTheTable_CopyIsFree()
+    {
+        CharacterSheet sheet = Create(SheetKind.Character, "Thorin");
+        library.SaveAsIs(SheetLink.Follow(sheet, "token-1"), null);
+        CharacterSheet copy = library.Duplicate(sheet.Id);
+        Assert.AreEqual("", copy.SyncedToken);
+        Assert.AreEqual(0, copy.SyncedVersion);
+        Assert.AreEqual("token-1", library.Load(sheet.Id).Sheet.SyncedToken);
+    }
+
+    [Test]
     public void Delete_ExistingSheet_RemovesFileAndBackup()
     {
         CharacterSheet sheet = Create(SheetKind.Character, "Ana");

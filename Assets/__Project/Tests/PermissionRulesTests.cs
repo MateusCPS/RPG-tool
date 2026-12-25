@@ -128,4 +128,26 @@ public class PermissionRulesTests
     {
         Assert.IsTrue(PermissionRules.CanSeeInitiative(TableRole.Master, true, false, false));
     }
+
+    [TestCase(Ana, false, true, true)]
+    [TestCase(Bruno, false, true, false)]
+    [TestCase("", false, true, false)]
+    [TestCase(Ana, true, true, false)]
+    [TestCase(Ana, false, false, false)]
+    public void CanUseSheet_Player_OnlyTheOwnVisibleCharacter(string owner, bool hidden, bool isCharacter, bool expected)
+    {
+        Assert.AreEqual(expected, PermissionRules.CanUseSheet(TableRole.Player, Ana, owner, hidden, isCharacter));
+    }
+
+    [Test]
+    public void CanUseSheet_Master_UsesEverySheet()
+    {
+        Assert.IsTrue(PermissionRules.CanUseSheet(TableRole.Master, Ana, "", true, false));
+    }
+
+    [Test]
+    public void CanUseSheet_SpectatorOnOwnToken_ReturnsFalse()
+    {
+        Assert.IsFalse(PermissionRules.CanUseSheet(TableRole.Spectator, Ana, Ana, false, true));
+    }
 }

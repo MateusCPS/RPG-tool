@@ -25,7 +25,7 @@ public class SheetView : MonoBehaviour
     public event Action<int, int> ResourceChanged;
     public event Action<int> RollClicked;
 
-    public void Show(CharacterSheet sheet, bool canChange, bool canRoll)
+    public void Show(CharacterSheet sheet, bool canUse)
     {
         resources ??= new ItemPool<SheetResourceItem>(resourceTemplate);
         attributes ??= new ItemPool<SheetAttributeItem>(attributeTemplate);
@@ -34,15 +34,15 @@ public class SheetView : MonoBehaviour
 
         resources.SetCount(sheet.Resources.Count + 1);
         var hp = new SheetResource { Name = "Vida", Current = sheet.Hp, Max = sheet.MaxHp };
-        resources[0].Show(HpIndex, hp, hpColor, canChange, OnResourceChanged);
+        resources[0].Show(HpIndex, hp, hpColor, canUse, OnResourceChanged);
         for (int i = 0; i < sheet.Resources.Count; i++)
-            resources[i + 1].Show(i, sheet.Resources[i], resourceColor, canChange, OnResourceChanged);
+            resources[i + 1].Show(i, sheet.Resources[i], resourceColor, canUse, OnResourceChanged);
 
         attributes.SetCount(sheet.Attributes.Count);
         for (int i = 0; i < sheet.Attributes.Count; i++) attributes[i].Show(sheet.Attributes[i]);
 
         rolls.SetCount(sheet.Rolls.Count);
-        for (int i = 0; i < sheet.Rolls.Count; i++) rolls[i].Show(i, sheet.Rolls[i], canRoll, OnRollClicked);
+        for (int i = 0; i < sheet.Rolls.Count; i++) rolls[i].Show(i, sheet.Rolls[i], canUse, OnRollClicked);
 
         sections.SetCount(sheet.Sections.Count);
         for (int i = 0; i < sheet.Sections.Count; i++) sections[i].Show(sheet.Sections[i]);

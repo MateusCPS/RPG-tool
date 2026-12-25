@@ -21,14 +21,15 @@ public class SheetListItem : MonoBehaviour
 
     void OnClick() => clicked?.Invoke(entryId);
 
-    public void Show(SheetEntry entry, bool selected, Action<string> onClick)
+    public void Show(SheetEntry entry, CharacterSheet onTable, bool selected, Action<string> onClick)
     {
         entryId = entry.Id;
         clicked = onClick;
 
-        string sheetName = entry.CanOpen ? entry.Sheet.Name : "Ficha danificada";
+        string sheetName = onTable != null ? onTable.Name : entry.CanOpen ? entry.Sheet.Name : "Ficha danificada";
         nameText.SetText(sheetName);
-        infoText.SetText(entry.CanOpen ? SheetText.ListInfo(entry.Sheet) : entry.Problem);
+        infoText.SetText(onTable != null ? $"Na mesa, vida {onTable.Hp}/{onTable.MaxHp}"
+            : entry.CanOpen ? SheetText.ListInfo(entry.Sheet) : entry.Problem);
         portrait.Show(sheetName, entry.Portrait);
         background.color = selected ? selectedColor : normalColor;
     }

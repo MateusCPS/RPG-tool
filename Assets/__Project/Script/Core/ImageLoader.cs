@@ -133,6 +133,14 @@ public static class ImageLoader
         return Resize(source, width, height, true);
     }
 
+    public static byte[] EncodePng(Texture source, int maxSize)
+    {
+        Texture2D small = Shrink(source, maxSize);
+        byte[] bytes = small.EncodeToPNG();
+        Object.Destroy(small);
+        return bytes;
+    }
+
     public static byte[] EncodeThumbnail(Texture source, int maxSize)
     {
         Texture2D small = Shrink(source, maxSize);

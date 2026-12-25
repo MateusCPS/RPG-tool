@@ -13,7 +13,11 @@ public class SheetEditor : MonoBehaviour
     [SerializeField] TMP_InputField speedField;
     [SerializeField] TMP_InputField hpField;
     [SerializeField] TMP_InputField maxHpField;
+    [SerializeField] GameObject kindRow;
+    [SerializeField] TMP_Text kindLabel;
+    [SerializeField] GameObject sizeRow;
     [SerializeField] TMP_Text sizeLabel;
+    [SerializeField] GameObject speedRow;
     [SerializeField] GameObject statusRow;
     [SerializeField] TMP_Text statusLabel;
 
@@ -33,7 +37,7 @@ public class SheetEditor : MonoBehaviour
     ItemPool<SheetFieldRow> sections;
     CharacterSheet draft;
 
-    public void Show(CharacterSheet sheet)
+    public void Show(CharacterSheet sheet, bool canChangeToken)
     {
         resources ??= new ItemPool<SheetFieldRow>(resourceTemplate);
         attributes ??= new ItemPool<SheetFieldRow>(attributeTemplate);
@@ -46,7 +50,9 @@ public class SheetEditor : MonoBehaviour
         speedField.SetTextWithoutNotify($"{draft.Speed:0.##}");
         hpField.SetTextWithoutNotify(draft.Hp.ToString());
         maxHpField.SetTextWithoutNotify(draft.MaxHp.ToString());
-        statusRow.SetActive(draft.Kind == SheetKind.Character);
+        kindRow.SetActive(canChangeToken);
+        sizeRow.SetActive(canChangeToken);
+        speedRow.SetActive(canChangeToken);
         ShowChoices();
         ShowResources();
         ShowAttributes();
@@ -69,6 +75,12 @@ public class SheetEditor : MonoBehaviour
         return sheet;
     }
 
+    public void NextKind()
+    {
+        draft.Kind = draft.Kind == SheetKind.Character ? SheetKind.Creature : SheetKind.Character;
+        ShowChoices();
+    }
+
     public void NextSize()
     {
         draft.Size = draft.Size % SheetRules.MaxSize + 1;
@@ -83,6 +95,8 @@ public class SheetEditor : MonoBehaviour
 
     void ShowChoices()
     {
+        kindLabel.SetText(SheetText.KindOf(draft.Kind));
+        statusRow.SetActive(draft.Kind == SheetKind.Character);
         sizeLabel.SetText(SheetText.SizeOf(draft.Size));
         statusLabel.SetText(SheetText.StatusOf(draft.Status));
     }

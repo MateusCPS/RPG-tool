@@ -46,7 +46,7 @@ public class SheetService : MonoBehaviour
 
     public void SaveAsModel(CharacterSheet source, byte[] portrait)
     {
-        CharacterSheet model = SheetSerializer.Copy(source);
+        CharacterSheet model = SheetLink.Unlinked(source);
         model.Id = Guid.NewGuid().ToString();
         model.Version = 0;
         model.Kind = SheetKind.Creature;
@@ -69,6 +69,32 @@ public class SheetService : MonoBehaviour
         RaiseChanged();
         return true;
     }
+
+    public void FollowTable(CharacterSheet table, string tokenId)
+    {
+        SheetEntry entry = Find(table.Id);
+        if (entry != null && entry.CanOpen && SheetLink.CanFollow(entry.Sheet, table, tokenId))
+            KeepTableCopy(table, tokenId, entry.Portrait);
+    }
+
+    public void KeepTableCopy(CharacterSheet table, string tokenId, byte[] portrait)
+    {
+        CharacterSheet copy = SheetLink.Follow(table, tokenId);
+        if (!Try(() => library.SaveAsIs(copy, portrait), "Não foi possível guardar a ficha.")) return;
+
+        SheetEntry entry = Find(copy.Id);
+        if (entry != null) entries.Remove(entry);
+        Add(copy, portrait);
+    }
+
+    public bool DiffersFromTable(CharacterSheet table, string tokenId)
+    {
+        SheetEntry entry = Find(table.Id);
+        return entry != null && (!entry.CanOpen || !SheetLink.IsFollowing(entry.Sheet, table, tokenId));
+    }
+
+    public byte[] CleanPortrait(byte[] portrait) =>
+        portrait != null ? ImageLoader.MakePortrait(portrait, portraitMaxSize) : null;
 
     public SheetEntry Duplicate(SheetEntry entry)
     {
@@ -130,7 +156,7 @@ public class SheetService : MonoBehaviour
         try
         {
             SheetContents contents = SheetArchive.Read(bytes);
-            if (contents.Portrait != null) contents.Portrait = ImageLoader.MakePortrait(contents.Portrait, portraitMaxSize);
+            contents.Portrait = CleanPortrait(contents.Portrait);
             return contents;
         }
         catch (SaveTooNewException e)

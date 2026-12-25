@@ -8,6 +8,7 @@ public static class SheetMerge
     {
         CharacterSheet merged = SheetSerializer.Copy(current);
         merged.Name = Pick(original.Name, edited.Name, current.Name);
+        merged.Kind = Pick(original.Kind, edited.Kind, current.Kind);
         merged.Adventure = Pick(original.Adventure, edited.Adventure, current.Adventure);
         merged.Status = Pick(original.Status, edited.Status, current.Status);
         merged.Size = Pick(original.Size, edited.Size, current.Size);
