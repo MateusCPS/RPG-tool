@@ -11,6 +11,9 @@ public static class BrowserBridge
 
     [DllImport("__Internal")]
     static extern string BrowserBridge_UserAgent();
+
+    [DllImport("__Internal")]
+    static extern void BrowserBridge_KeepFiles();
 #endif
 
     public static void CopyToClipboard(string text)
@@ -19,6 +22,13 @@ public static class BrowserBridge
         BrowserBridge_Copy(text);
 #else
         GUIUtility.systemCopyBuffer = text;
+#endif
+    }
+
+    public static void KeepFiles()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        BrowserBridge_KeepFiles();
 #endif
     }
 

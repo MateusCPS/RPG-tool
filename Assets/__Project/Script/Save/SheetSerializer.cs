@@ -16,6 +16,8 @@ public static class SheetSerializer
         DateTimeZoneHandling = DateTimeZoneHandling.Utc,
     };
 
+    public static CharacterSheet Copy(CharacterSheet sheet) => FromJson(ToJson(sheet));
+
     public static string ToJson(CharacterSheet sheet) => JsonConvert.SerializeObject(sheet, Settings);
 
     public static CharacterSheet FromJson(string json)

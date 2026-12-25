@@ -89,4 +89,54 @@ public class SheetRulesTests
         Assert.AreEqual(SheetRules.MaxSectionLength, sheet.Sections[0].Text.Length);
         Assert.AreEqual("", sheet.Sections[0].Title);
     }
+
+    [TestCase("12", 7, 12)]
+    [TestCase("+5", 7, 12)]
+    [TestCase(" -5 ", 7, 2)]
+    [TestCase("-20", 7, -13)]
+    [TestCase("+2147483647", 7, 10006)]
+    public void TryReadChange_NumberOrDifference_GivesTheNewValue(string text, int current, int expected)
+    {
+        Assert.IsTrue(SheetRules.TryReadChange(text, current, out int value));
+        Assert.AreEqual(expected, value);
+    }
+
+    [TestCase("")]
+    [TestCase(null)]
+    [TestCase("abc")]
+    [TestCase("+")]
+    [TestCase("1d6")]
+    public void TryReadChange_AnythingElse_KeepsTheValue(string text)
+    {
+        Assert.IsFalse(SheetRules.TryReadChange(text, 7, out int value));
+        Assert.AreEqual(7, value);
+    }
+
+    [TestCase("7,5", 7.5f)]
+    [TestCase("7.5", 7.5f)]
+    [TestCase(" 9 ", 9f)]
+    [TestCase("nove", 6f)]
+    [TestCase(null, 6f)]
+    public void ReadDistance_CommaOrDot_AreAccepted(string text, float expected) =>
+        Assert.AreEqual(expected, SheetRules.ReadDistance(text, 6f));
+
+    [Test]
+    public void RemoveEmpty_RowsWithoutAnything_AreRemoved()
+    {
+        var sheet = new CharacterSheet();
+        sheet.Resources.Add(new SheetResource());
+        sheet.Resources.Add(new SheetResource { Name = "Ouro" });
+        sheet.Resources.Add(new SheetResource { Max = 3 });
+        sheet.Attributes.Add(new SheetAttribute());
+        sheet.Attributes.Add(new SheetAttribute { Value = "10" });
+        sheet.Rolls.Add(new SheetRoll());
+        sheet.Rolls.Add(new SheetRoll { Formula = "1d6" });
+        sheet.Sections.Add(new SheetSection());
+        sheet.Sections.Add(new SheetSection { Text = "algo" });
+        SheetRules.RemoveEmpty(sheet);
+        Assert.AreEqual(2, sheet.Resources.Count);
+        Assert.AreEqual(1, sheet.Attributes.Count);
+        Assert.AreEqual(1, sheet.Rolls.Count);
+        Assert.AreEqual(1, sheet.Sections.Count);
+    }
 }

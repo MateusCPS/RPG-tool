@@ -51,6 +51,43 @@ public static class ImageLoader
         return texture;
     }
 
+    public static byte[] MakePortrait(byte[] original, int maxSize)
+    {
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        if (!texture.LoadImage(original))
+        {
+            Object.Destroy(texture);
+            return null;
+        }
+
+        bool ready = texture.width == texture.height && texture.width <= maxSize;
+        if (!ready)
+        {
+            Texture2D square = CropToSquare(texture, maxSize);
+            Object.Destroy(texture);
+            texture = square;
+        }
+
+        byte[] encoded = texture.EncodeToPNG();
+        Object.Destroy(texture);
+        return ready && original.Length <= encoded.Length ? original : encoded;
+    }
+
+    static Texture2D CropToSquare(Texture2D source, int maxSize)
+    {
+        float scale = Mathf.Min(1f, (float)maxSize / Mathf.Min(source.width, source.height));
+        int width = Mathf.Max(1, Mathf.RoundToInt(source.width * scale));
+        int height = Mathf.Max(1, Mathf.RoundToInt(source.height * scale));
+        int side = Mathf.Min(width, height);
+
+        Texture2D small = Resize(source, width, height, false);
+        var square = new Texture2D(side, side, TextureFormat.RGBA32, false);
+        square.SetPixels(small.GetPixels((width - side) / 2, height - side, side, side));
+        square.Apply();
+        Object.Destroy(small);
+        return square;
+    }
+
     public static Texture2D LoadForTiles(byte[] original, int maxSize, out byte[] bytes, out Vector2Int originalSize, bool alreadySaved = false)
     {
         bytes = null;

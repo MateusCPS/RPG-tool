@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 public static class SheetRules
 {
@@ -59,10 +60,38 @@ public static class SheetRules
         return sheet;
     }
 
+    public static void RemoveEmpty(CharacterSheet sheet)
+    {
+        sheet.Resources.RemoveAll(resource => resource.Name.Length == 0 && resource.Current == 0 && resource.Max == 0);
+        sheet.Attributes.RemoveAll(attribute => attribute.Name.Length == 0 && attribute.Value.Length == 0);
+        sheet.Rolls.RemoveAll(roll => roll.Name.Length == 0 && roll.Formula.Length == 0);
+        sheet.Sections.RemoveAll(section => section.Title.Length == 0 && section.Text.Length == 0);
+    }
+
     public static string CleanName(string name)
     {
         string clean = Cut(name, MaxNameLength);
         return clean.Length > 0 ? clean : DefaultName;
+    }
+
+    public static bool TryReadChange(string text, int current, out int value)
+    {
+        string clean = (text ?? "").Trim();
+        value = current;
+        if (!int.TryParse(clean, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number)) return false;
+
+        bool relative = clean[0] == '+' || clean[0] == '-';
+        value = relative ? current + Limit(number, -MaxNumber, MaxNumber) : number;
+        return true;
+    }
+
+    public static int ReadNumber(string text, int fallback) =>
+        int.TryParse((text ?? "").Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : fallback;
+
+    public static float ReadDistance(string text, float fallback)
+    {
+        string clean = (text ?? "").Trim().Replace(',', '.');
+        return float.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out float number) ? number : fallback;
     }
 
     static List<T> CleanList<T>(List<T> list, int max) where T : class

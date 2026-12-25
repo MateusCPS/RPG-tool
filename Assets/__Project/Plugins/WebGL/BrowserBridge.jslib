@@ -22,5 +22,11 @@ mergeInto(LibraryManager.library, {
 
   BrowserBridge_UserAgent: function () {
     return stringToNewUTF8(navigator.userAgent);
+  },
+
+  BrowserBridge_KeepFiles: function () {
+    FS.syncfs(false, function (error) {
+      if (error) console.warn(error);
+    });
   }
 });

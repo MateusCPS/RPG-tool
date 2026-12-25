@@ -74,4 +74,16 @@ public class SheetSerializerTests
     [TestCase("{\"format\": 1, \"resources\": 5}")]
     public void FromJson_BadFile_ThrowsCorrupt(string json) =>
         Assert.Throws<SaveCorruptException>(() => SheetSerializer.FromJson(json));
+
+    [Test]
+    public void Copy_ChangingTheCopy_DoesNotTouchTheOriginal()
+    {
+        CharacterSheet original = SheetTemplates.Create(SheetKind.Character, SheetTemplate.Dnd);
+        CharacterSheet copy = SheetSerializer.Copy(original);
+        Assert.AreEqual(SheetSerializer.ToJson(original), SheetSerializer.ToJson(copy));
+        copy.Resources[0].Current = 0;
+        copy.Attributes.RemoveAt(0);
+        Assert.AreEqual(1, original.Resources[0].Current);
+        Assert.AreEqual("Força", original.Attributes[0].Name);
+    }
 }
