@@ -92,6 +92,7 @@ public static partial class UIStyleTool
         RoundCorners(sheetWindow);
         RoundCorners(offerBar);
         RoundCorners(button.transform);
+        TruncateBoldTexts(root);
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(canvasObject.scene);
@@ -290,9 +291,9 @@ public static partial class UIStyleTool
         PortraitImage portrait = Portrait(header, "Portrait", 76f, 32);
         RectTransform texts = SheetColumn(header, "Texts", 4f);
         TakeRemainingWidth(texts);
-        TMP_Text nameText = ChatText(texts, "Name", "Thorin", 22, false);
+        TMP_Text nameText = ChatText(texts, "Name", "Thorin", 22, true);
         nameText.fontStyle = FontStyles.Bold;
-        nameText.overflowMode = TextOverflowModes.Ellipsis;
+        nameText.overflowMode = TextOverflowModes.Overflow;
         TMP_Text infoText = ChatText(texts, "Info", "1x1 (Médio), anda 9 m", 14, true);
         infoText.color = ChatSecondary;
         Transform portraitButton = CreateButton(texts, "PortraitButton", "Trocar retrato");
@@ -420,11 +421,10 @@ public static partial class UIStyleTool
         attributeValue.fontStyle = FontStyles.Bold;
         TMP_Text attributeName = ChatText(attribute, "Name", "Força", 13, true);
         attributeName.color = ChatSecondary;
-        foreach (TMP_Text text in new[] { attributeValue, attributeName })
-        {
-            text.alignment = TextAlignmentOptions.Center;
-            text.overflowMode = TextOverflowModes.Ellipsis;
-        }
+        attributeValue.alignment = TextAlignmentOptions.Center;
+        attributeValue.overflowMode = TextOverflowModes.Truncate;
+        attributeName.alignment = TextAlignmentOptions.Center;
+        attributeName.overflowMode = TextOverflowModes.Ellipsis;
         MoveTo(attributeValue.transform, attribute, 0);
         MoveTo(attributeName.transform, attribute, 1);
         var attributeItem = GetOrAddComponent<SheetAttributeItem>(attribute.gameObject);
