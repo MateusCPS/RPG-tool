@@ -20,9 +20,12 @@ public static partial class UIStyleTool
         GameObject canvasObject = GameObject.Find("Canvas");
         Canvas canvas = canvasObject != null ? canvasObject.GetComponent<Canvas>() : null;
         var notice = Object.FindAnyObjectByType<SaveNotice>(FindObjectsInactive.Include);
-        if (canvas == null || notice == null)
+        var tokens = Object.FindAnyObjectByType<TokenManager>(FindObjectsInactive.Include);
+        var chat = Object.FindAnyObjectByType<ChatPanel>(FindObjectsInactive.Include);
+        var tokenInfo = Object.FindAnyObjectByType<TokenInfoPanel>(FindObjectsInactive.Include);
+        if (canvas == null || notice == null || tokens == null || chat == null || tokenInfo == null)
         {
-            Debug.LogError("UIStyleTool: Canvas ou SaveNotice não encontrados.");
+            Debug.LogError("UIStyleTool: Canvas, SaveNotice, TokenManager, ChatPanel ou TokenInfoPanel não encontrados.");
             return;
         }
 
@@ -49,7 +52,11 @@ public static partial class UIStyleTool
         RectTransform sheetWindow = SheetWindow(sheetsRoot, sheetPanel);
         SetReference(listPanel, "sheets", sheets);
         SetReference(listPanel, "sheetPanel", sheetPanel);
+        SetReference(listPanel, "tokens", tokens);
         SetReference(sheetPanel, "sheets", sheets);
+        SetReference(sheetPanel, "tokens", tokens);
+        SetReference(sheetPanel, "chat", chat);
+        TokenSheetButton(root, tokenInfo, sheetPanel);
 
         SetupSheetWindow(root, canvas, "SheetListWindow", "sheets", new Vector2(240f, 340f));
         SetupSheetWindow(root, canvas, "SheetWindow", "sheet", new Vector2(360f, 300f));
@@ -96,6 +103,7 @@ public static partial class UIStyleTool
         Transform hint = SheetHint(list);
 
         RectTransform buttons = SheetColumn(window, "Buttons", 8f);
+        RectTransform place = SheetPlaceGroup(buttons, panel);
         RectTransform createRow = ButtonRow(buttons, "CreateRow");
         SetSpacing(createRow, 8f);
         Transform newButton = CreateButton(createRow, "NewButton", "Novo");
@@ -111,6 +119,9 @@ public static partial class UIStyleTool
         StyleButton(duplicateButton, ButtonNormal, ButtonHighlighted, 36, 14, "Duplicar");
         StyleButton(exportButton, ButtonNormal, ButtonHighlighted, 36, 14, "Exportar");
         StyleButton(deleteButton, DamageNormal, DamageHighlighted, 36, 14, "Apagar");
+        MoveTo(place, buttons, 0);
+        MoveTo(createRow, buttons, 1);
+        MoveTo(editRow, buttons, 2);
 
         RectTransform templateQuestion = SheetColumn(window, "TemplateQuestion", 6f);
         Transform templateText = CreateText(templateQuestion, "Question", "Começar com qual modelo?", 15, false);
@@ -160,6 +171,65 @@ public static partial class UIStyleTool
         return window;
     }
 
+    static RectTransform SheetPlaceGroup(Transform buttons, SheetListPanel panel)
+    {
+        RectTransform group = SheetColumn(buttons, "PlaceGroup", 8f);
+        RectTransform row = FindOrCreateChild(group, "PlaceRow", typeof(HorizontalLayoutGroup));
+        StyleSheetRow(row, 6f);
+        Transform placeButton = CreateButton(row, "PlaceButton", "Colocar na mesa");
+        StyleButton(placeButton, AccentNormal, AccentHighlighted, 40, 16, "Colocar na mesa");
+        TakeRemainingWidth(placeButton);
+        RectTransform count = FindOrCreateChild(row, "Count", typeof(HorizontalLayoutGroup));
+        StyleSheetRow(count, 4f);
+        Transform fewer = SheetStepButton(count, "FewerButton", "-");
+        TMP_Text countText = CenteredText(count, "CountText", "1", 17, true, TextColor);
+        FixedWidth(countText.transform, 26f);
+        Transform more = SheetStepButton(count, "MoreButton", "+");
+        MoveTo(placeButton, row, 0);
+        MoveTo(count, row, 1);
+        MoveTo(fewer, count, 0);
+        MoveTo(countText.transform, count, 1);
+        MoveTo(more, count, 2);
+
+        Transform hiddenButton = CreateButton(group, "HiddenButton", "Chegar escondido: Não");
+        StyleButton(hiddenButton, Color.white, new Color(0.85f, 0.85f, 0.85f, 1f), 34, 15, "Chegar escondido: Não");
+        var hiddenImage = hiddenButton.GetComponent<Image>();
+        Undo.RecordObject(hiddenImage, "Chegar escondido");
+        hiddenImage.color = ButtonNormal;
+        MoveTo(row, group, 0);
+        MoveTo(hiddenButton, group, 1);
+
+        WireClick(placeButton, new UnityAction(panel.PlaceSelected));
+        WireClick(fewer, new UnityAction(panel.FewerCopies));
+        WireClick(more, new UnityAction(panel.MoreCopies));
+        WireClick(hiddenButton, new UnityAction(panel.ToggleHidden));
+
+        SetReference(panel, "placeGroup", group.gameObject);
+        SetReference(panel, "placeButton", placeButton.GetComponent<Button>());
+        SetReference(panel, "countGroup", count.gameObject);
+        SetReference(panel, "countText", countText);
+        SetReference(panel, "hiddenButton", hiddenButton.gameObject);
+        SetReference(panel, "hiddenImage", hiddenImage);
+        SetReference(panel, "hiddenLabel", hiddenButton.GetComponentInChildren<TMP_Text>(true));
+        return group;
+    }
+
+    static void TokenSheetButton(Transform root, TokenInfoPanel panel, SheetPanel sheetPanel)
+    {
+        Transform info = Find(root, "TokenInfoPanel");
+        if (info == null) { Warn("TokenInfoPanel"); return; }
+
+        Transform button = CreateButton(info, "SheetButton", "Abrir ficha");
+        StyleButton(button, ButtonNormal, ButtonHighlighted, 40, 16, "Abrir ficha");
+        Transform damageRow = info.Find("Buttons");
+        MoveTo(button, info, damageRow != null ? damageRow.GetSiblingIndex() + 1 : info.childCount - 1);
+        WireClick(button, new UnityAction(panel.OpenSheet));
+        SetReference(panel, "sheetPanel", sheetPanel);
+        SetReference(panel, "sheetButton", button.gameObject);
+        SetReference(panel, "sheetButtonLabel", button.GetComponentInChildren<TMP_Text>(true));
+        RoundCorners(button);
+    }
+
     static RectTransform SheetWindow(Transform parent, SheetPanel panel)
     {
         RectTransform window = SheetBaseWindow(parent, "SheetWindow", 16f + SheetListWidth + SheetGap, SheetWidth);
@@ -189,6 +259,10 @@ public static partial class UIStyleTool
         RectTransform viewRow = ButtonRow(window, "ViewRow");
         Transform editButton = CreateButton(viewRow, "EditButton", "Editar");
         StyleButton(editButton, ButtonNormal, ButtonHighlighted, 44, 18, "Editar");
+        Transform modelButton = CreateButton(viewRow, "ModelButton", "Salvar como modelo");
+        StyleButton(modelButton, ButtonNormal, ButtonHighlighted, 44, 16, "Salvar como modelo");
+        MoveTo(editButton, viewRow, 0);
+        MoveTo(modelButton, viewRow, 1);
 
         RectTransform editRow = ButtonRow(window, "EditRow");
         Transform cancelButton = CreateButton(editRow, "CancelButton", "Cancelar");
@@ -202,6 +276,7 @@ public static partial class UIStyleTool
         WireClick(portraitButton, new UnityAction(panel.PickPortrait));
         WireClick(closeButton, new UnityAction(panel.Close));
         WireClick(editButton, new UnityAction(panel.Edit));
+        WireClick(modelButton, new UnityAction(panel.SaveAsModel));
         WireClick(cancelButton, new UnityAction(panel.CancelEdit));
         WireClick(saveButton, new UnityAction(panel.SaveEdit));
 
@@ -213,6 +288,7 @@ public static partial class UIStyleTool
         SetReference(panel, "closeButton", closeButton.gameObject);
         SetReference(panel, "view", view);
         SetReference(panel, "viewRow", viewRow.gameObject);
+        SetReference(panel, "modelButton", modelButton.gameObject);
         SetReference(panel, "editor", editor);
         SetReference(panel, "editRow", editRow.gameObject);
         SetReference(panel, "cancelConfirm", Confirm(cancelButton, "Descartar?"));

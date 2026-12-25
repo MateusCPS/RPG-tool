@@ -14,17 +14,28 @@ public class PortraitImage : MonoBehaviour
     static int lastDecodeFrame = -1;
 
     Texture2D decoded;
+    Texture shared;
     byte[] shown;
     bool waiting;
 
     public void Show(string displayName, byte[] bytes)
     {
         ShowPlaceholder(displayName);
-        if (bytes == shown) return;
+        if (bytes == shown && shared == null) return;
 
         Release();
         shown = bytes;
         waiting = bytes != null;
+    }
+
+    public void Show(string displayName, Texture texture)
+    {
+        ShowPlaceholder(displayName);
+        if (texture == shared && shown == null) return;
+
+        Release();
+        shared = texture;
+        ShowTexture(texture);
     }
 
     void Update()
@@ -53,6 +64,7 @@ public class PortraitImage : MonoBehaviour
     void Release()
     {
         shown = null;
+        shared = null;
         waiting = false;
         ShowTexture(null);
         if (decoded != null) Destroy(decoded);

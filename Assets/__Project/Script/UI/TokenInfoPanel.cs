@@ -25,6 +25,10 @@ public class TokenInfoPanel : MonoBehaviour
     [SerializeField] TMP_InputField angleField;
     [SerializeField] TMP_InputField rangeField;
 
+    [SerializeField] SheetPanel sheetPanel;
+    [SerializeField] GameObject sheetButton;
+    [SerializeField] TMP_Text sheetButtonLabel;
+
     readonly List<string> ownerOptions = new List<string>();
     readonly List<string> optionLabels = new List<string>();
 
@@ -82,6 +86,7 @@ public class TokenInfoPanel : MonoBehaviour
         bool single = real == 1 && marks == 0;
         ownerText.gameObject.SetActive(single);
         visionText.gameObject.SetActive(single);
+        sheetButton.SetActive(single && tokens.CanManageTokens);
         if (!single)
         {
             if (real > 0) RefreshMany(real, marks);
@@ -104,6 +109,7 @@ public class TokenInfoPanel : MonoBehaviour
         ownerDropdown.gameObject.SetActive(canAssign);
         hideButton.SetActive(tokens.CanManageTokens);
         hideButtonLabel.text = data.hidden ? "Revelar aos jogadores" : "Esconder dos jogadores";
+        sheetButtonLabel.text = tokens.SheetOf(token) != null ? "Abrir ficha" : "Criar ficha";
         if (canAssign) RefreshOwnerOption(data.ownerId);
         RefreshVision(data);
     }
@@ -213,6 +219,17 @@ public class TokenInfoPanel : MonoBehaviour
 
         tokens.ChangeSelectedHp(amount * direction);
         amountField.text = "";
+    }
+
+    public void OpenSheet()
+    {
+        TokenView token = tokens.Selected;
+        if (token == null || !sheetPanel.CanLeave()) return;
+
+        bool isNew = tokens.SheetOf(token) == null;
+        if (isNew) tokens.CreateSheet(token);
+        sheetPanel.Open(new TableSheet(tokens, token.Data.id));
+        if (isNew) sheetPanel.Edit();
     }
 
     public void ToggleHidden()

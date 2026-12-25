@@ -44,6 +44,17 @@ public partial class TokenManager
         SelectionChanged?.Invoke();
     }
 
+    void SelectAll(List<TokenView> views)
+    {
+        Select(null);
+        foreach (TokenView view in views)
+        {
+            selection.Add(view);
+            view.SetSelected(true);
+        }
+        SelectionChanged?.Invoke();
+    }
+
     void ToggleSelected(TokenView token)
     {
         bool added = !selection.Remove(token);

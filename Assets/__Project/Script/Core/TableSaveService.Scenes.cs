@@ -290,6 +290,7 @@ public partial class TableSaveService
                 VisionAngle = data.visionAngle,
                 VisionRange = data.visionRange,
                 Arrival = data.arrival,
+                Sheet = TokenSheet.Read(data),
             });
 
             if (data.imageHash.Length > 0 && images.TryGetBytes(data.imageHash, out byte[] bytes))
@@ -379,6 +380,7 @@ public partial class TableSaveService
             visionAngle = TokenVision.ClampAngle(record.VisionAngle),
             visionRange = TokenVision.ClampDistance(record.VisionRange),
             arrival = record.Arrival,
+            sheet = record.Sheet != null ? SheetRules.Clean(record.Sheet) : null,
         };
         data.Position = new Vector3(record.X, 0f, record.Z);
 

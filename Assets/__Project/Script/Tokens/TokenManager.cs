@@ -143,11 +143,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
     {
         if (IsClientOnly) return null;
         
-        Camera cam = Camera.main;
-        Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        if (TablePlane.Raycast(ray, out float distance))
-            data.Position = ray.GetPoint(distance);
-
+        data.Position = ScreenCenter();
         TokenView view = Spawn(data, image, ownsTexture, imageBytes);
         Select(view);
         return view;
@@ -785,6 +781,7 @@ public partial class TokenManager : MonoBehaviour, INetworkPrefabInstanceHandler
         {
             if (view == null || texture == null || view.Data.imageHash != hash) return;
             view.SetImage(texture);
+            TokenChanged?.Invoke(view);
         });
     }
 

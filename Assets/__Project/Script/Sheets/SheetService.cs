@@ -44,6 +44,21 @@ public class SheetService : MonoBehaviour
         return Try(() => library.Save(sheet, null), "Não foi possível criar a ficha.") ? Add(sheet, null) : null;
     }
 
+    public void SaveAsModel(CharacterSheet source, byte[] portrait)
+    {
+        CharacterSheet model = SheetSerializer.Copy(source);
+        model.Id = Guid.NewGuid().ToString();
+        model.Version = 0;
+        model.Kind = SheetKind.Creature;
+        model.Status = SheetStatus.Active;
+        model.Name = CopyNames.WithoutNumber(model.Name);
+        model.Hp = model.MaxHp;
+        if (!Try(() => library.Save(model, portrait), "Não foi possível guardar o modelo.")) return;
+
+        Add(model, portrait);
+        Notice?.Invoke($"\"{model.Name}\" guardado em NPCs e monstros.");
+    }
+
     public bool Save(SheetEntry entry, CharacterSheet sheet, byte[] portrait)
     {
         if (!Try(() => library.Save(sheet, portrait), "Não foi possível guardar a ficha.")) return false;

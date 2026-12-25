@@ -15,9 +15,13 @@ public static class SheetText
             : $"Vida {sheet.MaxHp}, {SizeOf(sheet.Size)}";
     }
 
-    public static string HeaderInfo(CharacterSheet sheet)
+    public static string RollOf(CharacterSheet sheet, SheetRoll roll) =>
+        roll.Name.Length > 0 ? $"{sheet.Name} · {roll.Name}: {roll.Formula}" : $"{sheet.Name}: {roll.Formula}";
+
+    public static string HeaderInfo(CharacterSheet sheet, bool onTable)
     {
         string info = $"{SizeOf(sheet.Size)}, anda {sheet.Speed:0.#} m";
+        if (onTable) info = $"Na mesa, {info}";
         if (sheet.Status != SheetStatus.Active) info += $", {StatusOf(sheet.Status)}";
         return sheet.Adventure.Length > 0 ? $"{info}\n{sheet.Adventure}" : info;
     }

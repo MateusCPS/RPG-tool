@@ -8,6 +8,7 @@ public class SheetListPanel : MonoBehaviour
 {
     [SerializeField] SheetService sheets;
     [SerializeField] SheetPanel sheetPanel;
+    [SerializeField] TokenManager tokens;
     [SerializeField] GameObject panel;
 
     [Header("Lista")]
@@ -25,6 +26,16 @@ public class SheetListPanel : MonoBehaviour
     [SerializeField] Button deleteButton;
     [SerializeField] ConfirmButton deleteConfirm;
 
+    [Header("Colocar na mesa")]
+    [SerializeField] GameObject placeGroup;
+    [SerializeField] Button placeButton;
+    [SerializeField] GameObject countGroup;
+    [SerializeField] TMP_Text countText;
+    [SerializeField] GameObject hiddenButton;
+    [SerializeField] Image hiddenImage;
+    [SerializeField] TMP_Text hiddenLabel;
+    [SerializeField] int maxCopies = 20;
+
     [Header("Perguntas")]
     [SerializeField] GameObject templateQuestion;
     [SerializeField] GameObject importQuestion;
@@ -36,6 +47,8 @@ public class SheetListPanel : MonoBehaviour
     SheetKind kind;
     string selectedId = "";
     SheetContents pendingImport;
+    int copies = 1;
+    bool placeHidden;
 
     SheetEntry Selected => sheets.Find(selectedId);
 
@@ -48,6 +61,7 @@ public class SheetListPanel : MonoBehaviour
     void OnEnable()
     {
         sheets.Changed += OnSheetsChanged;
+        tokens.PermissionsChanged += OnSheetsChanged;
         closeAction.performed += OnClosePressed;
         closeAction.Enable();
     }
@@ -55,6 +69,7 @@ public class SheetListPanel : MonoBehaviour
     void OnDisable()
     {
         sheets.Changed -= OnSheetsChanged;
+        tokens.PermissionsChanged -= OnSheetsChanged;
         closeAction.performed -= OnClosePressed;
         closeAction.Disable();
     }
@@ -137,6 +152,40 @@ public class SheetListPanel : MonoBehaviour
         if (deleteConfirm.Click()) sheets.Delete(Selected);
     }
 
+    public void FewerCopies() => SetCopies(copies - 1);
+    public void MoreCopies() => SetCopies(copies + 1);
+
+    void SetCopies(int count)
+    {
+        copies = Mathf.Clamp(count, 1, maxCopies);
+        countText.SetText(copies.ToString());
+    }
+
+    public void ToggleHidden()
+    {
+        placeHidden = !placeHidden;
+        ShowHidden();
+    }
+
+    void ShowHidden()
+    {
+        hiddenLabel.SetText(placeHidden ? "Chegar escondido: Sim" : "Chegar escondido: Não");
+        hiddenImage.color = placeHidden ? openTabColor : tabColor;
+    }
+
+    public void PlaceSelected()
+    {
+        SheetEntry entry = Selected;
+        if (entry.Sheet.Kind == SheetKind.Creature)
+        {
+            tokens.PlaceSheet(entry.Sheet, entry.Portrait, copies, placeHidden);
+            return;
+        }
+
+        if (tokens.FindBySheet(entry.Id) != null) sheets.Announce($"\"{entry.Sheet.Name}\" já está na mesa.");
+        else tokens.PlaceSheet(entry.Sheet, entry.Portrait, 1, false);
+    }
+
     void FinishImport(bool asCopy)
     {
         ShowQuestion(null);
@@ -171,6 +220,7 @@ public class SheetListPanel : MonoBehaviour
         if (entry.CanOpen) sheetPanel.Open(new LibrarySheet(sheets, id));
         if (entry.FromBackup) sheets.Announce("A ficha estava danificada; abrimos a cópia anterior.");
         deleteConfirm.Cancel();
+        SetCopies(1);
         Refresh();
     }
 
@@ -196,6 +246,16 @@ public class SheetListPanel : MonoBehaviour
         duplicateButton.interactable = canUse;
         exportButton.interactable = canUse;
         deleteButton.interactable = inTab;
+        RefreshPlacing(canUse);
+    }
+
+    void RefreshPlacing(bool canUse)
+    {
+        placeGroup.SetActive(tokens.CanManageTokens);
+        placeButton.interactable = canUse;
+        countGroup.SetActive(kind == SheetKind.Creature);
+        hiddenButton.SetActive(kind == SheetKind.Creature);
+        ShowHidden();
     }
 
     static SheetKind KindOf(SheetEntry entry) => entry.CanOpen ? entry.Sheet.Kind : SheetKind.Character;

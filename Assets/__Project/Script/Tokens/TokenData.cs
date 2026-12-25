@@ -18,6 +18,7 @@ public class TokenData
     public float visionAngle = TokenVision.UseDefault;
     public float visionRange = TokenVision.UseDefault;
     public int arrival;
+    public CharacterSheet sheet;
 
     public Vector3 Position
     {

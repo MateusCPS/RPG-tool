@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 public class SheetPanel : MonoBehaviour
 {
     [SerializeField] SheetService sheets;
+    [SerializeField] TokenManager tokens;
+    [SerializeField] ChatPanel chat;
     [SerializeField] GameObject panel;
 
     [Header("Cabeçalho")]
@@ -17,6 +19,7 @@ public class SheetPanel : MonoBehaviour
     [Header("Ver")]
     [SerializeField] SheetView view;
     [SerializeField] GameObject viewRow;
+    [SerializeField] GameObject modelButton;
 
     [Header("Editar")]
     [SerializeField] SheetEditor editor;
@@ -27,6 +30,7 @@ public class SheetPanel : MonoBehaviour
     ISheetSource source;
     CharacterSheet original;
     byte[] newPortrait;
+    bool changed;
 
     bool IsEditing => original != null;
 
@@ -37,16 +41,24 @@ public class SheetPanel : MonoBehaviour
 
     void OnEnable()
     {
-        sheets.Changed += Refresh;
+        sheets.Changed += OnChanged;
+        tokens.TokenChanged += OnTokenChanged;
+        tokens.TokenListChanged += OnChanged;
+        tokens.PermissionsChanged += OnChanged;
         view.ResourceChanged += OnResourceChanged;
+        view.RollClicked += OnRollClicked;
         closeAction.performed += OnClosePressed;
         closeAction.Enable();
     }
 
     void OnDisable()
     {
-        sheets.Changed -= Refresh;
+        sheets.Changed -= OnChanged;
+        tokens.TokenChanged -= OnTokenChanged;
+        tokens.TokenListChanged -= OnChanged;
+        tokens.PermissionsChanged -= OnChanged;
         view.ResourceChanged -= OnResourceChanged;
+        view.RollClicked -= OnRollClicked;
         closeAction.performed -= OnClosePressed;
         closeAction.Disable();
     }
@@ -54,6 +66,20 @@ public class SheetPanel : MonoBehaviour
     void OnDestroy() => closeAction.Dispose();
 
     void Start() => panel.SetActive(source != null);
+
+    void OnChanged() => changed = true;
+
+    void OnTokenChanged(TokenView token)
+    {
+        if (source is TableSheet sheet && sheet.IsFrom(token)) changed = true;
+    }
+
+    void LateUpdate()
+    {
+        if (!changed) return;
+        changed = false;
+        Refresh();
+    }
 
     void OnClosePressed(InputAction.CallbackContext _)
     {
@@ -85,7 +111,7 @@ public class SheetPanel : MonoBehaviour
 
     public void Edit()
     {
-        original = source.Sheet;
+        original = SheetSerializer.Copy(source.Sheet);
         newPortrait = null;
         editor.Show(original);
         ShowMode();
@@ -100,6 +126,11 @@ public class SheetPanel : MonoBehaviour
     {
         bool unchanged = newPortrait == null && SheetSerializer.ToJson(editor.Read()) == SheetSerializer.ToJson(original);
         if (unchanged || cancelConfirm.Click()) StopEditing();
+    }
+
+    public void SaveAsModel()
+    {
+        if (source is TableSheet sheet) sheets.SaveAsModel(sheet.Sheet, sheet.Portrait);
     }
 
     public void PickPortrait()
@@ -138,15 +169,17 @@ public class SheetPanel : MonoBehaviour
         CharacterSheet sheet = source.Sheet;
         if (sheet == null)
         {
+            if (IsEditing) sheets.Announce("Essa ficha não está mais aqui. A mudança não foi salva.");
             Close();
             return;
         }
         if (IsEditing) return;
 
         nameText.SetText(sheet.Name);
-        infoText.SetText(SheetText.HeaderInfo(sheet));
+        infoText.SetText(SheetText.HeaderInfo(sheet, source is TableSheet));
         source.ShowPortrait(portrait);
-        view.Show(sheet, true, false);
+        modelButton.SetActive(source is TableSheet);
+        view.Show(sheet, true, true);
     }
 
     void OnResourceChanged(int index, int value)
@@ -156,5 +189,11 @@ public class SheetPanel : MonoBehaviour
         if (index == SheetView.HpIndex) edited.Hp = value;
         else edited.Resources[index].Current = value;
         source.Save(before, edited, null);
+    }
+
+    void OnRollClicked(int index)
+    {
+        CharacterSheet sheet = source.Sheet;
+        chat.Roll(SheetText.RollOf(sheet, sheet.Rolls[index]), source is TableSheet table && table.IsHidden);
     }
 }

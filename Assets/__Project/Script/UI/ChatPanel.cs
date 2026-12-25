@@ -105,6 +105,12 @@ public class ChatPanel : MonoBehaviour
         secretImage.color = secret ? secretOn : secretOff;
     }
 
+    public void Roll(string text, bool alwaysSecret)
+    {
+        if (!panel.activeSelf) Show(true);
+        Send(text, alwaysSecret);
+    }
+
     void OnFieldSubmit(string _) => SendField();
 
     public void SendField()
@@ -115,10 +121,10 @@ public class ChatPanel : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(text)) Send(text);
     }
 
-    void Send(string text)
+    void Send(string text, bool alwaysSecret = false)
     {
         followNext = true;
-        chat.Send(text, secret);
+        chat.Send(text, secret || alwaysSecret);
     }
 
     void OnAdded(ChatEntry entry)
