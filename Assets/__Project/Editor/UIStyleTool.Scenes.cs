@@ -203,18 +203,21 @@ public static partial class UIStyleTool
 
     static void DrawLayersIcon()
     {
-        const int Size = 64;
-        const float Grid = 24f;
-        const float HalfStroke = 1f;
-        string path = $"{IconFolder}/layers.png";
-        if (System.IO.File.Exists(path)) return;
-
-        Vector2[][] strokes =
+        DrawIcon("layers", new[]
         {
             new[] { new Vector2(12f, 3f), new Vector2(21f, 7.5f), new Vector2(12f, 12f), new Vector2(3f, 7.5f), new Vector2(12f, 3f) },
             new[] { new Vector2(3f, 12f), new Vector2(12f, 16.5f), new Vector2(21f, 12f) },
             new[] { new Vector2(3f, 16.5f), new Vector2(12f, 21f), new Vector2(21f, 16.5f) }
-        };
+        });
+    }
+
+    static void DrawIcon(string name, Vector2[][] strokes)
+    {
+        const int Size = 64;
+        const float Grid = 24f;
+        const float HalfStroke = 1f;
+        string path = $"{IconFolder}/{name}.png";
+        if (System.IO.File.Exists(path)) return;
 
         float pixel = Grid / Size;
         var pixels = new Color32[Size * Size];

@@ -25,6 +25,11 @@ public class TokenInfoPanel : MonoBehaviour
     [SerializeField] TMP_InputField angleField;
     [SerializeField] TMP_InputField rangeField;
 
+    [SerializeField] SheetSync sync;
+    [SerializeField] SheetPanel sheetPanel;
+    [SerializeField] GameObject sheetButton;
+    [SerializeField] TMP_Text sheetButtonLabel;
+
     readonly List<string> ownerOptions = new List<string>();
     readonly List<string> optionLabels = new List<string>();
 
@@ -42,6 +47,7 @@ public class TokenInfoPanel : MonoBehaviour
         tokens.TokenChanged += OnTokenChanged;
         tokens.PermissionsChanged += Refresh;
         roster.Changed += Refresh;
+        sync.Changed += Refresh;
         ownerDropdown.onValueChanged.AddListener(OnOwnerChose);
         nearField.onEndEdit.AddListener(OnVisionEdited);
         angleField.onEndEdit.AddListener(OnVisionEdited);
@@ -55,6 +61,7 @@ public class TokenInfoPanel : MonoBehaviour
         tokens.TokenChanged -= OnTokenChanged;
         tokens.PermissionsChanged -= Refresh;
         roster.Changed -= Refresh;
+        sync.Changed -= Refresh;
         ownerDropdown.onValueChanged.RemoveListener(OnOwnerChose);
         nearField.onEndEdit.RemoveListener(OnVisionEdited);
         angleField.onEndEdit.RemoveListener(OnVisionEdited);
@@ -82,6 +89,9 @@ public class TokenInfoPanel : MonoBehaviour
         bool single = real == 1 && marks == 0;
         ownerText.gameObject.SetActive(single);
         visionText.gameObject.SetActive(single);
+        bool hasSheet = single && sync.SheetOf(token.Data.id) != null;
+        sheetButton.SetActive(hasSheet || (single && tokens.CanManageTokens));
+        sheetButtonLabel.text = hasSheet ? "Abrir ficha" : "Criar ficha";
         if (!single)
         {
             if (real > 0) RefreshMany(real, marks);
@@ -213,6 +223,17 @@ public class TokenInfoPanel : MonoBehaviour
 
         tokens.ChangeSelectedHp(amount * direction);
         amountField.text = "";
+    }
+
+    public void OpenSheet()
+    {
+        TokenView token = tokens.Selected;
+        if (token == null || !sheetPanel.CanLeave()) return;
+
+        bool isNew = sync.SheetOf(token.Data.id) == null;
+        if (isNew) tokens.CreateSheet(token);
+        sheetPanel.OpenToken(token.Data.id);
+        if (isNew) sheetPanel.Edit();
     }
 
     public void ToggleHidden()

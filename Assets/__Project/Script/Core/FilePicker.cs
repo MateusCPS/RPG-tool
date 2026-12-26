@@ -14,6 +14,9 @@ public static class FilePicker
     const string TableLabel = "Mesa";
     const string TableExtensions = "mesa";
     const string TableAccept = ".mesa";
+    const string SheetLabel = "Ficha";
+    const string SheetExtensions = "ficha";
+    const string SheetAccept = ".ficha";
 
     public static void PickImage(Action<byte[], string> onPicked) =>
         Pick("Escolher imagem", ImageLabel, ImageExtensions, ImageAccept, onPicked);
@@ -21,13 +24,22 @@ public static class FilePicker
     public static void PickTable(Action<byte[], string> onPicked) =>
         Pick("Importar mesa", TableLabel, TableExtensions, TableAccept, onPicked);
 
-    public static bool SaveTable(byte[] bytes, string fileName)
+    public static void PickSheet(Action<byte[], string> onPicked) =>
+        Pick("Importar ficha", SheetLabel, SheetExtensions, SheetAccept, onPicked);
+
+    public static bool SaveTable(byte[] bytes, string fileName) =>
+        Save("Exportar mesa", TableLabel, TableExtensions, bytes, fileName);
+
+    public static bool SaveSheet(byte[] bytes, string fileName) =>
+        Save("Exportar ficha", SheetLabel, SheetExtensions, bytes, fileName);
+
+    static bool Save(string title, string label, string extensions, byte[] bytes, string fileName)
     {
 #if UNITY_EDITOR
-        string path = UnityEditor.EditorUtility.SaveFilePanel("Exportar mesa", "", Path.GetFileNameWithoutExtension(fileName), TableExtensions);
+        string path = UnityEditor.EditorUtility.SaveFilePanel(title, "", Path.GetFileNameWithoutExtension(fileName), extensions);
         return Write(path, bytes);
 #elif UNITY_STANDALONE_WIN
-        return Write(WindowsFileDialog.SaveFile("Exportar mesa", TableLabel, TableExtensions, fileName), bytes);
+        return Write(WindowsFileDialog.SaveFile(title, label, extensions, fileName), bytes);
 #elif UNITY_WEBGL
         FilePicker_Download(fileName, bytes, bytes.Length);
         return true;

@@ -159,11 +159,22 @@ public static partial class UIStyleTool
         Undo.RecordObject(size, "Conversa");
         size.minHeight = 100f;
 
+        ScrollRect scroll = NarrowScrollbar(list);
+
+        var layout = content.GetComponent<VerticalLayoutGroup>();
+        Undo.RecordObject(layout, "Conversa");
+        layout.padding = new RectOffset(6, 2, 6, 6);
+        layout.spacing = 4f;
+        return scroll;
+    }
+
+    static ScrollRect NarrowScrollbar(Transform list)
+    {
         var scroll = list.GetComponent<ScrollRect>();
-        Undo.RecordObject(scroll, "Conversa");
+        Undo.RecordObject(scroll, "Barra estreita");
         scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
         RectTransform viewport = scroll.viewport;
-        Undo.RecordObject(viewport, "Conversa");
+        Undo.RecordObject(viewport, "Barra estreita");
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
         viewport.offsetMin = Vector2.zero;
@@ -172,16 +183,11 @@ public static partial class UIStyleTool
         Transform bar = list.Find("Scrollbar Vertical");
         if (bar is RectTransform barRect)
         {
-            Undo.RecordObject(barRect, "Barra da conversa");
+            Undo.RecordObject(barRect, "Barra estreita");
             barRect.sizeDelta = new Vector2(ChatScrollbarWidth, 0f);
             TintImage(bar, Color.clear, AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd"));
             TintImage(bar.Find("Sliding Area/Handle"), ButtonHighlighted, AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd"));
         }
-
-        var layout = content.GetComponent<VerticalLayoutGroup>();
-        Undo.RecordObject(layout, "Conversa");
-        layout.padding = new RectOffset(6, 2, 6, 6);
-        layout.spacing = 4f;
         return scroll;
     }
 

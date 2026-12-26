@@ -18,6 +18,10 @@ public static class PermissionRules
     public static bool CanSeeInitiative(TableRole role, bool hidden, bool hasOwner, bool seen) =>
         role == TableRole.Master || (CanSeeToken(role, hidden) && (hasOwner || seen));
 
+    public static bool CanUseSheet(TableRole role, string requesterId, string ownerId, bool hidden, bool isCharacter) =>
+        role == TableRole.Master ||
+        (role == TableRole.Player && isCharacter && CanSeeToken(role, hidden) && Owns(requesterId, ownerId));
+
     static bool Owns(string requesterId, string ownerId) =>
         !string.IsNullOrEmpty(ownerId) && requesterId == ownerId;
 }

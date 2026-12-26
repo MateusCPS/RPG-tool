@@ -118,6 +118,7 @@ public class MapBoard : MonoBehaviour
         {
             float scale = (float)size.x / originalSize.x;
             pixelsPerCell = GuessPixelsPerCell(originalSize.x, originalSize.y, fileName) * scale;
+            offsetPixels = Vector2.zero;
         }
 
         Apply();

@@ -198,6 +198,7 @@ public class TokenView : MonoBehaviour
         if(initialLabel.gameObject.activeSelf)
         {
             initialLabel.text = Initial(Data.displayName);
+            if (!IsMark) imageMaterial.color = PlaceholderColor(Data.displayName);
             initialLabel.transform.localScale = Vector3.one * Data.size * scale;
         }
         if (status != null) status.Refresh(Data, cellSize);

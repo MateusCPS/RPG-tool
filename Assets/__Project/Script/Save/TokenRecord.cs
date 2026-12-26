@@ -22,4 +22,5 @@ public class TokenRecord
     public float VisionAngle = UseTableVision;
     public float VisionRange = UseTableVision;
     public int Arrival;
+    public CharacterSheet Sheet;
 }

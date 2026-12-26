@@ -1134,7 +1134,7 @@ public static partial class UIStyleTool
         Transform tableName = CreateText(texts, "Name", "Mesa", 20, true);
         var nameLabel = tableName.GetComponent<TMP_Text>();
         Undo.RecordObject(nameLabel, "Nome da mesa");
-        nameLabel.overflowMode = TextOverflowModes.Ellipsis;
+        nameLabel.overflowMode = TextOverflowModes.Truncate;
         Transform info = CreateText(texts, "Info", "Salva em", 15, false);
         SecondaryText(info, false);
 
@@ -1197,6 +1197,18 @@ public static partial class UIStyleTool
         text.color = PlaceholderColor;
         text.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         text.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
+    static void TruncateBoldTexts(Transform root)
+    {
+        foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            bool isBold = (text.fontStyle & FontStyles.Bold) != 0;
+            if (!isBold || text.overflowMode != TextOverflowModes.Ellipsis) continue;
+
+            Undo.RecordObject(text, "Texto em negrito");
+            text.overflowMode = TextOverflowModes.Truncate;
+        }
     }
 
     static void Deactivate(GameObject target)

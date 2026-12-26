@@ -148,4 +148,17 @@ public class TableSerializerTests
         Assert.AreEqual(0, table.Initiative.Count);
         Assert.AreEqual("", table.TurnId);
     }
+
+    [Test]
+    public void ToJson_FromJson_KeepsTokenSheet()
+    {
+        TableDocument table = SampleTable();
+        CharacterSheet sheet = SheetTemplates.Create(SheetKind.Creature, SheetTemplate.Dnd);
+        sheet.UpdatedAtUtc = new DateTime(2026, 12, 24, 22, 0, 0, DateTimeKind.Utc);
+        table.Maps[0].Tokens[1].Sheet = sheet;
+
+        TableDocument again = TableSerializer.FromJson(TableSerializer.ToJson(table));
+        Assert.IsNull(again.Maps[0].Tokens[0].Sheet);
+        Assert.AreEqual(SheetSerializer.ToJson(sheet), SheetSerializer.ToJson(again.Maps[0].Tokens[1].Sheet));
+    }
 }
